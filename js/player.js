@@ -737,7 +737,8 @@ export class Player {
 
     // flammer: ved gasslip paa hoeje omdrejninger, ved gearskift under fuld gas og under burnout
     if (K.flames) {
-      if (this.prevThr > 0.5 && this.throttle < 0.1 && this.rpm > 4500) this.flameT = 0.9;
+      this.hiThrT = this.throttle > 0.5 ? 0.5 : Math.max(0, (this.hiThrT || 0) - dt);
+      if (this.hiThrT > 0 && this.throttle < 0.12 && this.prevThr >= 0.12 && this.rpm > 4500) { this.flameT = 0.9; this.hiThrT = 0; }     // ogsaa ved gradvist slip af en pedal
       if (this.gearNo > this.prevGear && this.throttle > 0.8) this.flameT = Math.max(this.flameT, 0.22);
       if (this.burnout) this.flameT = Math.max(this.flameT, 0.15);
       if (this.onRail && this.throttle > 0.5) this.flameT = Math.max(this.flameT, 0.12);     // flammer under skinne-turbo

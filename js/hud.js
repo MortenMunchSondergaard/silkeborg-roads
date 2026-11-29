@@ -156,7 +156,8 @@ export class Hud {
     if (info) {
       this.streetEl.textContent = info.street || '';
       this.streetEl.style.visibility = info.street ? 'visible' : 'hidden';
-      this.nextEl.textContent = info.next ? 'Næste kryds: ' + info.next : '';
+      this.nextEl.textContent = info.navi || (info.next ? 'Næste kryds: ' + info.next : '');
+      this.nextEl.classList.toggle('navi', !!info.navi);
       this.limitEl.textContent = info.limit || '';
       this.limitEl.style.visibility = info.limit ? 'visible' : 'hidden';
       this.limitEl.classList.toggle('over', !!info.limit && Math.abs(player.v) * 3.6 > info.limit + 4);
@@ -185,6 +186,16 @@ export class Hud {
         if (!c.seg || Math.abs(c.rx - player.cx) > 150 || Math.abs(c.rz - player.cz) > 170) continue;
         x.beginPath(); x.arc(c.rx, c.rz, r, 0, 6.3); x.fill();
       }
+    }
+    // GPS-ruten
+    const gps = this.gps;
+    if (gps && gps.active) {
+      const P = gps.pts;
+      x.strokeStyle = 'rgba(30,110,255,.85)'; x.lineWidth = 5; x.lineCap = 'round'; x.lineJoin = 'round';
+      x.beginPath(); x.moveTo(player.cx, player.cz);
+      for (let i = (gps.idx + 1) * 2; i < P.length; i += 2) x.lineTo(P[i], P[i + 1]);
+      x.stroke();
+      x.fillStyle = '#d0142c'; x.beginPath(); x.arc(gps.dest.x, gps.dest.z, 5, 0, 6.3); x.fill();
     }
     for (const ctrl of this.g.ctrls) {
       if (Math.abs(ctrl.x - player.cx) > 150 || Math.abs(ctrl.z - player.cz) > 170) continue;
@@ -244,6 +255,17 @@ export class Hud {
       x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 4 * dpr; x.strokeText(p.name, sx, sy - 14 * dpr);
       x.fillStyle = '#1c4f8f'; x.fillText(p.name, sx, sy - 14 * dpr);
     }
+    const gps = this.gps;
+    if (gps && gps.active) {
+      x.strokeStyle = 'rgba(30,110,255,.9)'; x.lineWidth = 4 * dpr; x.lineCap = 'round'; x.lineJoin = 'round';
+      x.beginPath();
+      for (let i = gps.idx * 2; i < gps.pts.length; i += 2) { const [sx, sy] = P(gps.pts[i], gps.pts[i + 1]); if (i === gps.idx * 2) x.moveTo(sx, sy); else x.lineTo(sx, sy); }
+      x.stroke();
+      const [dx, dy] = P(gps.dest.x, gps.dest.z);
+      x.fillStyle = '#d0142c'; x.strokeStyle = '#fff'; x.lineWidth = 2 * dpr;
+      x.beginPath(); x.moveTo(dx, dy); x.lineTo(dx, dy - 22 * dpr); x.stroke();
+      x.beginPath(); x.moveTo(dx, dy - 22 * dpr); x.lineTo(dx + 14 * dpr, dy - 17 * dpr); x.lineTo(dx, dy - 12 * dpr); x.closePath(); x.fill(); x.stroke();
+    }
     const [px, py] = P(player.cx, player.cz);
     x.save(); x.translate(px, py); x.rotate(player.h);
     x.fillStyle = '#d0142c'; x.strokeStyle = '#fff'; x.lineWidth = 2.5 * dpr;
@@ -251,7 +273,7 @@ export class Hud {
     x.beginPath(); x.moveTo(0, -11 * s); x.lineTo(8 * s, 9 * s); x.lineTo(0, 4 * s); x.lineTo(-8 * s, 9 * s); x.closePath(); x.fill(); x.stroke();
     x.restore();
     x.fillStyle = '#fff'; x.font = `600 ${14 * dpr}px Helvetica, Arial`;
-    x.fillText('Klik et sted på kortet for at blive sendt derhen  ·  M lukker kortet', cv.width / 2, cv.height - 18 * dpr);
+    x.fillText('Klik: bliv sendt derhen  ·  Højreklik: sæt GPS-rute (højreklik på flaget fjerner den)  ·  M lukker kortet', cv.width / 2, cv.height - 18 * dpr);
     this.view = { ox, oy, k, dpr, B };
   }
 }
@@ -409,7 +431,10 @@ export class EngineSound {
         o.connect(g); g.connect(this.master); o.start(t); o.stop(t + len * 1.6);
       }
     };
-    const lifted = !bike && this.prevThr > 0.5 && thr < 0.1;
+    // slip af speederen: ogsaa naar en pedal slippes gradvist over op til et halvt sekund (ikke kun tastaturets brat fra 1 til 0)
+    this.hiThrT = thr > 0.5 ? 0.5 : Math.max(0, (this.hiThrT || 0) - dt);
+    const lifted = !bike && this.hiThrT > 0 && thr < 0.12 && this.prevThr >= 0.12;
+    if (lifted) this.hiThrT = 0;
     if (lifted && rpm > S.popRpm) { this.crackle = S.popLen; if (S.backfire && on && rn > 0.45) bang(S.backfire, 0.11, true); }
     // turboen blaeser af, naar man slipper gassen under ladetryk
     if (lifted && S.bov && rn > 0.3 && on) { this.bovT = 0.28; }

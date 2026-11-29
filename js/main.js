@@ -12,6 +12,7 @@ import { Peds } from './peds.js';
 import { Rules } from './rules.js';
 import { Weather, WEATHERS } from './weather.js';
 import { Police, DIFFS } from './police.js';
+import { Gps } from './gps.js';
 import { BALANCE, FALL } from './player.js';
 
 const status = document.getElementById('status');
@@ -419,6 +420,23 @@ async function boot() {
     keys[e.code] = false;
     if (e.code === 'KeyR' && started && !mapOpen) { if (!rewinding && performance.now() - rDown < 300) resetCar(); rewinding = false; }
   });
+  // GPS: hoejreklik paa det store kort eller minikortet saetter en rute; hoejreklik paa flaget fjerner den
+  const gps = new Gps(g, world);
+  hud.gps = gps;
+  const setRoute = (w) => {
+    if (!w) return;
+    if (gps.active && Math.hypot(w[0] - gps.dest.x, w[1] - gps.dest.z) < 40) { gps.clear(); hud.message('GPS-ruten er fjernet', 2); }
+    else if (gps.setDest(w[0], w[1], player)) hud.message('GPS: rute sat' + (gps.dest.name ? ' til ' + gps.dest.name : '') + ' – ' + (gps.cum[gps.cum.length - 1] / 1000).toFixed(1).replace('.', ',') + ' km', 3);
+    else hud.message('Der er ingen vej derhen', 2);
+    if (mapOpen) hud.showBig(player, true);
+  };
+  document.getElementById('bigmap').addEventListener('contextmenu', (ev) => { ev.preventDefault(); setRoute(hud.mapToWorld(ev)); });
+  document.getElementById('minimap').addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    const cv = ev.currentTarget, r = cv.getBoundingClientRect(), W = cv.width, sc = W / r.width, R = W / 2, py = R * 1.3, zoom = 1.25 * (W / 220);
+    const lx = ((ev.clientX - r.left) * sc - R) / zoom, ly = ((ev.clientY - r.top) * sc - py) / zoom, c = Math.cos(player.h), s2 = Math.sin(player.h);
+    setRoute([player.cx + lx * c - ly * s2, player.cz + lx * s2 + ly * c]);
+  });
   // klik paa det store kort: bliv sendt til naermeste vej ved det punkt
   document.getElementById('bigmap').addEventListener('click', (ev) => {
     const w = hud.mapToWorld(ev);
@@ -551,7 +569,13 @@ async function boot() {
       lapText = ts.text;
       if (ts.finished) { ts.finished = false; hud.message(ts.lastInvalid ? 'Omgangen tæller ikke – du var uden for banen' : (ts.newBest ? 'Ny bedste omgang: ' : 'Omgangstid: ') + world.track.fmt(ts.last), 5); }
     }
-    if (slow > 0.1) { slow = 0; info = roadInfo(); info.lap = lapText; }
+    if (slow > 0.1) {
+      const r = gps.update(slow, player);
+      if (r === 'arrived') hud.message('🏁 Du er fremme' + (gps.dest && gps.dest.name ? ' ved ' + gps.dest.name : ''), 4);
+      if (r === 'reroute') hud.message('GPS: ny rute', 1.5);
+      slow = 0; info = roadInfo(); info.lap = lapText;
+      if (gps.active) { info.navi = gps.instruction; info.dest = gps.leftText; }
+    }
     if (lblT > 0.5) { lblT = 0; labels.update(player.cx, player.cz); }
     terT += dt;
     if (terT > 0.12) { terT = 0; terrain.update(player.cx, player.cz); }
@@ -617,7 +641,7 @@ async function boot() {
   labels.update(player.cx, player.cz);
   requestAnimationFrame(frame);
 
-  window.__game = { get wheelCfg() { return wheelCfg; }, readWheel, pollWheelButtons, setGearbox, shiftGear, opts, hist, set rewinding(v) { rewinding = v; }, setTC, setDiff, police, setPolice, weather, setDensity, setWeather, peds, rules, smoke, terrain, sim, inp, putOnRoad, bikes, sound, setCam(m) { camMode = m; }, map, g, world, player, traffic, hud, scene, camera, renderer, keys, get time() { return time; }, start() { started = true; document.getElementById('intro').classList.add('hidden'); document.getElementById('hud').classList.remove('hidden'); } };
+  window.__game = { gps, get wheelCfg() { return wheelCfg; }, readWheel, pollWheelButtons, setGearbox, shiftGear, opts, hist, set rewinding(v) { rewinding = v; }, setTC, setDiff, police, setPolice, weather, setDensity, setWeather, peds, rules, smoke, terrain, sim, inp, putOnRoad, bikes, sound, setCam(m) { camMode = m; }, map, g, world, player, traffic, hud, scene, camera, renderer, keys, get time() { return time; }, start() { started = true; document.getElementById('intro').classList.add('hidden'); document.getElementById('hud').classList.remove('hidden'); } };
 }
 
 boot().catch((e) => { status.textContent = 'Fejl: ' + e.message; console.error(e); });
