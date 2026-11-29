@@ -562,6 +562,7 @@ export class Player {
     const onRoad = seg && world._over < 0.9;
     const sand = !onRoad && !!world.inSand && world.inSand(this.cx, this.cz);
     this.surface = onRoad ? 'road' : sand ? 'sand' : 'grass';
+    const firm = onRoad || !K.car;                                 // el-cyklen og loebehjulet koerer lige godt paa graes og sand som paa vej
     this.seg = seg && world._over < 6 ? seg : null;
     // paa togskinnerne koerer man ekstra hurtigt: dobbelt saa meget kraft og meget mindre luftmodstand
     this.onRail = !!(seg && seg.rail && world._over < 0.6);
@@ -569,9 +570,9 @@ export class Player {
 
     let F = 0;
     if (throttle > 0) F = throttle * Math.min(K.fmax * rb, (K.power * rb) / Math.max(av, 1));
-    if (!onRoad && F > K.mass * K.gripOff * 0.85) F = K.mass * K.gripOff * 0.85;
+    if (!firm && F > K.mass * K.gripOff * 0.85) F = K.mass * K.gripOff * 0.85;
     const trc = this.trac || this.wet;                             // greb ligeud (traek og bremse); i sne bedre end grebet i sving
-    const slip = onRoad && trc < 1 && F > K.mass * K.grip * trc * 0.9;     // hjulspin paa vaad eller glat vej
+    const slip = firm && trc < 1 && F > K.mass * K.grip * trc * 0.9;     // hjulspin paa vaad eller glat vej
     if (slip) F = K.mass * K.grip * trc * 0.9;      // hjulene spinner paa graes og grus
     else if (throttle < 0) F = av < K.revMax ? throttle * K.rev : 0;
     // uden traction control: baghjulene slipper, naar motoren traekker mere end daekkene kan holde
@@ -595,25 +596,25 @@ export class Player {
     if (man) F *= 1 - this.clutch;                                 // koblingen trykket ned: intet traek
     this.tcSpin = tcSpin;
     const drag = K.drag * v * av * (this.onRail ? 0.35 : 1);
-    const roll = (onRoad ? K.roll : sand ? K.rollOff * 4.5 : K.rollOff) * Math.sign(v) * Math.min(1, av * 2);
+    const roll = (firm ? K.roll : sand ? K.rollOff * 4.5 : K.rollOff) * Math.sign(v) * Math.min(1, av * 2);
     let a = (F - drag - roll) / K.mass;
     if (!throttle && av > 0.05) a -= Math.sign(v) * (man && this.mgear > 0 ? (0.35 + 1.4 * Math.min(mfrac, 1)) * (1 - this.clutch) : man && this.mgear === 0 ? 0.15 : 0.35);          // motorbremse, kraftigere i lavt gear
     if (man && this.mgear > 0 && mfrac > 1 && this.clutch < 0.5) a -= Math.sign(v) * 3.5;     // gearet ned for tidligt: motoren bremser hårdt
     a -= 9.81 * Math.sin(this.gp);                                 // tyngdekraften paa bakker
     if (brake) {
-      const dec = (onRoad ? K.brake * trc : K.brakeOff * Math.min(1, trc + 0.25)) * brake;
+      const dec = (firm ? K.brake * trc : K.brakeOff * Math.min(1, trc + 0.25)) * brake;
       if (av <= dec * dt) { this.v = 0; a = 0; } else a -= Math.sign(v) * dec;
     }
     this.v += a * dt;
     if (!throttle && Math.abs(this.v) < 0.3) this.v = 0;           // holder stille paa bakker
-    if (!onRoad && Math.abs(this.v) > (sand ? 14 : K.offMax)) this.v *= 1 - dt * (sand ? 1.6 : 0.5);
+    if (!firm && Math.abs(this.v) > (sand ? 14 : K.offMax)) this.v *= 1 - dt * (sand ? 1.6 : 0.5);
     this.acc = a; this.throttle = burn || armed ? 1 : Math.abs(throttle); this.braking = brake > 0 && !armed;
     // hjulspin: fuld roeg ved burnout, lidt ved haard start og ved haandbremse i fart
     this.spin = burn ? 1 : !K.car || !onRoad ? 0 : (tcSpin ? 0.35 + tcSpin * 0.65 : slip ? 0.4 : throttle > 0.9 && av < 9 && K.fmax > 9000 ? 0.3 : inp.hand && av > 8 ? 0.5 : 0);
 
     // styring: mindre udslag ved hoej fart
     const sp = Math.abs(this.v);
-    const gripSteer = Math.atan((K.L * (onRoad ? K.grip * (K.hs || 1) * (1 + (K.aero || 0) * Math.min(1, sp / 70)) * this.wet : K.gripOff * Math.min(1, this.wet + 0.25))) / Math.max(sp * sp, 1));
+    const gripSteer = Math.atan((K.L * (firm ? K.grip * (K.hs || 1) * (1 + (K.aero || 0) * Math.min(1, sp / 70)) * this.wet : K.gripOff * Math.min(1, this.wet + 0.25))) / Math.max(sp * sp, 1));
     const maxSteer = Math.min(K.maxSteer, gripSteer);
     let target = inp.steer * maxSteer * Math.max(0.12, 1 - (this.wheelie || 0) * 0.85);
     this.skid = 0; this.wheelAng = null;
