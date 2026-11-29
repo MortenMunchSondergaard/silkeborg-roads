@@ -143,6 +143,26 @@ async function boot() {
     if (!quiet) hud.message(on ? 'Traction control slået til' : 'Traction control slået fra – baghjulene kan spinne, og bagenden kan skride ud', 3);
   }
   setTC(true, true);
+  // gearkasse: automatisk eller manuelt (F/G eller knapper paa rattet), og om koblingen skal traedes ved gearskift
+  const OKEY = 'silkeborg-drive-opts';
+  let opts = {};
+  try { opts = JSON.parse(localStorage.getItem(OKEY) || '{}') || {}; } catch (e) { opts = {}; }
+  const saveOpts = () => { try { localStorage.setItem(OKEY, JSON.stringify(opts)); } catch (e) { /* ingen lagring */ } };
+  function setGearbox(manual, quiet) {
+    opts.manual = !!manual; saveOpts();
+    player.setManual(opts.manual);
+    menuRefresh();
+    if (!quiet) hud.message(opts.manual ? (player.canManual ? 'Manuelt gear – G gearer op, F gearer ned' : 'Manuelt gear – ' + player.cfg.name + ' har dog kun ét gear') : 'Automatisk gear', 2.5);
+  }
+  function setClutchReq(on, quiet) {
+    opts.clutch = !!on; saveOpts(); menuRefresh();
+    if (!quiet) hud.message(on ? 'Koblingen skal trædes ned for at skifte gear' : 'Gearskift uden kobling', 2);
+  }
+  const shiftGear = (d) => {
+    const msg = player.shift(d, opts.clutch && !!(wheelCfg && wheelCfg.clutch));
+    if (msg) hud.message(msg, 1.6);
+  };
+  setGearbox(!!opts.manual, true);
   setPolice(true, true);
   setDensity(2, true); setWeather(0, true);
   {
@@ -169,6 +189,8 @@ async function boot() {
       ['Politi', 'P', ['Fra', 'Til'], () => (police.enabled ? 1 : 0), (i) => setPolice(!!i, true)],
       ['Politijagt', 'O', DIFFS.map((d) => d.name), () => diffIdx, (i) => setDiff(i, true)],
       ['Traction control', 'X', ['Fra', 'Til'], () => (player.tc ? 1 : 0), (i) => setTC(!!i, true)],
+      ['Gearkasse', 'N', ['Automatisk', 'Manuel'], () => (opts.manual ? 1 : 0), (i) => setGearbox(!!i, true)],
+      ['Kobling ved gearskift', '–', ['Ikke krævet', 'Krævet'], () => (opts.clutch ? 1 : 0), (i) => setClutchReq(!!i, true)],
     ];
     for (const [name, key, opts, get, set] of rows) {
       const row = document.createElement('div'), lab = document.createElement('span'), box = document.createElement('div');
@@ -201,7 +223,7 @@ async function boot() {
     const C = wheelCfg, ped = (q) => { const v = cl((p.axes[q.a] - q.rest) / (q.full - q.rest), 0, 1); return v < 0.04 ? 0 : v; };
     let st = cl((p.axes[C.steer.a] - (C.steer.lo + C.steer.hi) / 2) / ((C.steer.hi - C.steer.lo) / 2), -1, 1);
     if (Math.abs(st) < 0.01) st = 0;
-    return { steer: st, gas: ped(C.gas), brake: ped(C.brake), hand: C.hand != null && !!(p.buttons[C.hand] && p.buttons[C.hand].pressed) };
+    return { steer: st, gas: ped(C.gas), brake: ped(C.brake), clutch: C.clutch ? ped(C.clutch) : 0, hand: C.hand != null && !!(p.buttons[C.hand] && p.buttons[C.hand].pressed) };
   }
   {
     const stat = document.getElementById('wheelStat'), wiz = document.getElementById('wheelWiz'), bW = document.getElementById('btnWheel'), bOff = document.getElementById('btnWheelOff');
@@ -215,21 +237,24 @@ async function boot() {
     addEventListener('gamepadconnected', show); addEventListener('gamepaddisconnected', show);
     setInterval(() => { if (paused && !timer) show(); }, 500);
     const stop = (msg) => { clearInterval(timer); timer = null; wiz.classList.toggle('hidden', !msg); if (msg) wiz.innerHTML = msg; show(); };
-    bOff.addEventListener('click', () => { wheelCfg = null; try { localStorage.removeItem(WKEY); } catch (e) { /* ingen lagring */ } stop(''); bOff.blur(); });
+    bOff.addEventListener('click', () => { wheelCfg = null; try { localStorage.removeItem(WKEY); } catch (e) { /* ingen lagring */ } stop(''); bOff.blur(); drawBtnRows(); });
     bW.addEventListener('click', () => {
       bW.blur();
       if (timer) { stop(''); return; }
       const saved = wheelCfg; wheelCfg = null;
       const p0 = getPad();
       if (!p0) { wheelCfg = saved; stop('Jeg kan ikke se noget rat.<small>Tilslut det, tryk på en knap på rattet, og prøv igen.</small>'); return; }
-      const id = p0.id, cfg = { id, steer: null, gas: null, brake: null, hand: null }, used = [];
+      const id = p0.id, cfg = { id, steer: null, gas: null, brake: null, clutch: null, hand: null, btns: {} }, used = [], usedB = [];
       // trin: [tekst, type]. Ved hvert trin findes den akse, der har flyttet sig mest og staar stille
       const steps = [
         ['Drej rattet til VENSTRE, så langt du vil dreje for fuldt udslag – og hold det', 'left'],
         ['Drej nu rattet lige så langt til HØJRE – og hold det', 'right'],
         ['Træd SPEEDEREN helt i bund – og hold den', 'gasFull'], ['Slip speederen helt', 'gasRest'],
         ['Træd BREMSEN helt i bund – og hold den', 'brakeFull'], ['Slip bremsen helt', 'brakeRest'],
+        ['Træd KOBLINGEN helt i bund – og hold den', 'clutchFull'], ['Slip koblingen helt', 'clutchRest'],
         ['Tryk på den knap, der skal være HÅNDBREMSE', 'hand'],
+        ['Tryk på den paddle eller knap, der skal GEARE OP', 'gearUp'],
+        ['Tryk på den paddle eller knap, der skal GEARE NED', 'gearDown'],
       ];
       let si = 0, base = null, hold = 0, lastV = 0, lastA = -1, t0 = performance.now();
       const next = () => { si++; base = null; hold = 0; lastA = -1; t0 = performance.now(); };
@@ -239,21 +264,23 @@ async function boot() {
         if (!p) { wheelCfg = saved; stop('Rattet forsvandt undervejs.<small>Prøv igen.</small>'); return; }
         if (si >= steps.length) {
           wheelCfg = cfg; try { localStorage.setItem(WKEY, JSON.stringify(cfg)); } catch (e) { /* ingen lagring */ }
-          stop('Rat og pedaler er indstillet.<small>Tryk Fortsæt, og kør.</small>'); return;
+          stop('Rat og pedaler er indstillet.<small>Læg funktioner på de andre knapper herunder, eller tryk Fortsæt og kør.</small>'); drawBtnRows(); return;
         }
         const [text, kind] = steps[si];
         if (!base) base = { axes: [...p.axes], btn: p.buttons.map((b) => b.pressed) };
-        wiz.innerHTML = 'Trin ' + (si + 1) + ' af ' + steps.length + ': ' + text + (kind === 'hand' ? '<small>Springes over om ' + Math.max(0, Math.ceil(8 - (performance.now() - t0) / 1000)) + ' s, hvis du ikke trykker på noget.</small>' : '<small>Tryk på knappen igen for at afbryde.</small>');
-        if (kind === 'hand') {
-          const b = p.buttons.findIndex((q, i) => q.pressed && !base.btn[i]);
-          if (b >= 0) { cfg.hand = b; next(); } else if (performance.now() - t0 > 8000) next();
+        const optional = kind === 'hand' || kind === 'gearUp' || kind === 'gearDown' || kind === 'clutchFull';
+        wiz.innerHTML = 'Trin ' + (si + 1) + ' af ' + steps.length + ': ' + text + (optional ? '<small>Springes over om ' + Math.max(0, Math.ceil(8 - (performance.now() - t0) / 1000)) + ' s, hvis du ' + (kind === 'clutchFull' ? 'ingen kobling har' : 'ikke trykker på noget') + '.</small>' : '<small>Tryk på knappen igen for at afbryde.</small>');
+        if (kind === 'hand' || kind === 'gearUp' || kind === 'gearDown') {
+          const b = p.buttons.findIndex((q, i) => q.pressed && !base.btn[i] && !usedB.includes(i));
+          if (b >= 0) { if (kind === 'hand') cfg.hand = b; else cfg.btns[kind] = b; usedB.push(b); next(); } else if (performance.now() - t0 > 8000) next();
           return;
         }
+        if (kind === 'clutchFull' && performance.now() - t0 > 8000) { next(); next(); return; }      // ingen kobling: spring begge trin over
         // hvilken akse leder vi paa?
-        const fixed = kind === 'right' ? cfg.steer.a : kind === 'gasRest' ? cfg.gas.a : kind === 'brakeRest' ? cfg.brake.a : -1;
+        const fixed = kind === 'right' ? cfg.steer.a : kind === 'gasRest' ? cfg.gas.a : kind === 'brakeRest' ? cfg.brake.a : kind === 'clutchRest' ? cfg.clutch.a : -1;
         let a = fixed, d = 0;
         if (a < 0) { for (let i = 0; i < p.axes.length; i++) { if (used.includes(i)) continue; const dd = Math.abs(p.axes[i] - base.axes[i]); if (dd > d) { d = dd; a = i; } } }
-        else d = Math.abs(p.axes[a] - (kind === 'right' ? cfg.steer.lo : kind === 'gasRest' ? cfg.gas.full : cfg.brake.full));
+        else d = Math.abs(p.axes[a] - (kind === 'right' ? cfg.steer.lo : kind === 'gasRest' ? cfg.gas.full : kind === 'clutchRest' ? cfg.clutch.full : cfg.brake.full));
         const v = a >= 0 ? p.axes[a] : 0, need = kind === 'left' ? 0.12 : kind === 'right' ? 0.24 : 0.5;
         if (a < 0 || d < need) { hold = 0; return; }
         if (a === lastA && Math.abs(v - lastV) < 0.02) hold++; else hold = 0;
@@ -265,11 +292,73 @@ async function boot() {
         else if (kind === 'gasRest') cfg.gas.rest = v;
         else if (kind === 'brakeFull') { cfg.brake = { a, full: v, rest: base.axes[a] }; used.push(a); }
         else if (kind === 'brakeRest') cfg.brake.rest = v;
+        else if (kind === 'clutchFull') { cfg.clutch = { a, full: v, rest: base.axes[a] }; used.push(a); }
+        else if (kind === 'clutchRest') cfg.clutch.rest = v;
         next();
       }, 50);
     });
     show();
   }
+  // ---- knapper paa rattet: hver funktion svarer til en tast, saa rattet bare "trykker" paa tastaturet
+  const BTN_ACTIONS = [
+    ['gearUp', 'Gear op', 'KeyG'], ['gearDown', 'Gear ned', 'KeyF'], ['gearbox', 'Manuelt/automatisk gear', 'KeyN'],
+    ['blinkL', 'Blink til venstre', 'KeyQ'], ['blinkR', 'Blink til højre', 'KeyE'], ['horn', 'Horn', 'KeyH'],
+    ['weather', 'Skift vejr', 'KeyY'], ['camera', 'Skift kamera', 'KeyC'], ['look', 'Kig bagud (hold)', 'KeyB'],
+    ['map', 'Kort', 'KeyM'], ['reset', 'Tilbage på vejen / spol tilbage', 'KeyR'], ['vehicle', 'Skift køretøj', 'KeyV'],
+    ['traffic', 'Trafik', 'KeyT'], ['police', 'Politi til/fra', 'KeyP'], ['tc', 'Traction control', 'KeyX'], ['menu', 'Pause / menu', 'Escape'],
+  ];
+  let prevBtn = [], listenAct = null, listenT = 0, listenBase = null;
+  const vkey = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+  function pollWheelButtons() {
+    if (!wheelCfg) return;
+    const p = getPad();
+    if (!p) return;
+    const now = p.buttons.map((b) => !!b.pressed);
+    if (listenAct) {
+      // venter paa, at en knap bliver trykket for at tildele den
+      const b = now.findIndex((on, i) => on && !listenBase[i] && i !== wheelCfg.hand);
+      if (b >= 0) {
+        wheelCfg.btns = wheelCfg.btns || {};
+        for (const k in wheelCfg.btns) if (wheelCfg.btns[k] === b) delete wheelCfg.btns[k];
+        wheelCfg.btns[listenAct] = b;
+        try { localStorage.setItem(WKEY, JSON.stringify(wheelCfg)); } catch (e) { /* ingen lagring */ }
+        listenAct = null; drawBtnRows();
+      } else if (performance.now() - listenT > 7000) { listenAct = null; drawBtnRows(); }
+      prevBtn = now; return;
+    }
+    const B = wheelCfg.btns || {};
+    for (const [act, , code] of BTN_ACTIONS) {
+      const bi = B[act];
+      if (bi == null) continue;
+      if (now[bi] && !prevBtn[bi]) vkey('keydown', code);
+      else if (!now[bi] && prevBtn[bi]) vkey('keyup', code);
+    }
+    prevBtn = now;
+  }
+  const btnRowsEl = document.getElementById('wheelBtnRows');
+  function drawBtnRows() {
+    document.getElementById('wheelBtns').classList.toggle('hidden', !wheelCfg);
+    if (!wheelCfg) return;
+    btnRowsEl.innerHTML = '';
+    const B = wheelCfg.btns || {};
+    for (const [act, label] of BTN_ACTIONS) {
+      const row = document.createElement('div'), lab = document.createElement('span'), cur = document.createElement('b');
+      const set = document.createElement('button'), clr = document.createElement('button');
+      row.className = 'wbRow' + (listenAct === act ? ' listen' : '');
+      lab.textContent = label;
+      cur.textContent = listenAct === act ? 'tryk…' : B[act] != null ? 'Knap ' + B[act] : '–';
+      set.textContent = 'Tildel'; clr.textContent = '×'; set.tabIndex = clr.tabIndex = -1;
+      set.addEventListener('click', () => {
+        set.blur(); const p = getPad();
+        if (!p) return;
+        listenAct = act; listenT = performance.now(); listenBase = p.buttons.map((b) => !!b.pressed); drawBtnRows();
+      });
+      clr.addEventListener('click', () => { clr.blur(); delete B[act]; wheelCfg.btns = B; try { localStorage.setItem(WKEY, JSON.stringify(wheelCfg)); } catch (e) { /* ingen lagring */ } drawBtnRows(); });
+      row.append(lab, cur, set, clr); btnRowsEl.appendChild(row);
+    }
+  }
+  drawBtnRows();
+  setInterval(() => { if (paused) document.getElementById('wheelBtns').classList.toggle('hidden', !wheelCfg); }, 600);
   peds.init(player);
   traffic.crossers = bikes.crossers = peds.crossers;
   const rules = new Rules(g, hud);
@@ -309,6 +398,9 @@ async function boot() {
     if (e.code === 'KeyT') setDensity(dens + 1);
     if (e.code === 'KeyY') setWeather(wIdx + 1);
     if (e.code === 'KeyH') { traffic.honk(player); bikes.honk(player); peds.honk(player); police.honk(player); }      // dyt: folk og biler reagerer
+    if (e.code === 'KeyG') shiftGear(1);
+    if (e.code === 'KeyF') shiftGear(-1);
+    if (e.code === 'KeyN') setGearbox(!opts.manual);
     if (e.code === 'KeyQ') player.setBlink(-1);
     if (e.code === 'KeyE') player.setBlink(1);
   });
@@ -415,6 +507,7 @@ async function boot() {
     requestAnimationFrame(frame);
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    pollWheelButtons();                       // knapper paa rattet (virker ogsaa i pausen og paa kortet)
     if (mapOpen) return;
     if (paused) { renderer.render(scene, camera); return; }
 
@@ -426,7 +519,7 @@ async function boot() {
     inp.wheelie = !!(keys.ShiftLeft || keys.ShiftRight);
     // rat og pedaler laegges oven i tastaturet; tasterne vinder, hvis de bruges
     const wh = started ? readWheel() : null;
-    inp.direct = false; inp.noRev = false;
+    inp.direct = false; inp.noRev = false; inp.clutch = wh ? wh.clutch : 0;
     if (wh) {
       if (!inp.down && wh.brake) inp.noRev = true;
       if (!inp.steer) { inp.steer = wh.steer; inp.direct = true; }
@@ -521,7 +614,7 @@ async function boot() {
   labels.update(player.cx, player.cz);
   requestAnimationFrame(frame);
 
-  window.__game = { get wheelCfg() { return wheelCfg; }, readWheel, hist, set rewinding(v) { rewinding = v; }, setTC, setDiff, police, setPolice, weather, setDensity, setWeather, peds, rules, smoke, terrain, sim, inp, putOnRoad, bikes, sound, setCam(m) { camMode = m; }, map, g, world, player, traffic, hud, scene, camera, renderer, keys, get time() { return time; }, start() { started = true; document.getElementById('intro').classList.add('hidden'); document.getElementById('hud').classList.remove('hidden'); } };
+  window.__game = { get wheelCfg() { return wheelCfg; }, readWheel, pollWheelButtons, setGearbox, shiftGear, opts, hist, set rewinding(v) { rewinding = v; }, setTC, setDiff, police, setPolice, weather, setDensity, setWeather, peds, rules, smoke, terrain, sim, inp, putOnRoad, bikes, sound, setCam(m) { camMode = m; }, map, g, world, player, traffic, hud, scene, camera, renderer, keys, get time() { return time; }, start() { started = true; document.getElementById('intro').classList.add('hidden'); document.getElementById('hud').classList.remove('hidden'); } };
 }
 
 boot().catch((e) => { status.textContent = 'Fejl: ' + e.message; console.error(e); });

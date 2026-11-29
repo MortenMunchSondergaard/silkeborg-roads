@@ -152,7 +152,7 @@ export class Hud {
     this.speedEl.textContent = Math.round(Math.abs(player.v) * 3.6);
     this.el('blL').classList.toggle('on', player.blinkOn && player.blink < 0);
     this.el('blR').classList.toggle('on', player.blinkOn && player.blink > 0);
-    this.gearEl.textContent = !player.cfg.car ? 'EL' : player.gear === 'R' ? 'R' : player.cfg.ev ? 'D · EL' : 'D' + (player.gearNo || 1);
+    this.gearEl.textContent = !player.cfg.car ? 'EL' : player.gear === 'R' ? 'R' : player.gear === 'N' ? 'N' : player.cfg.ev ? 'D · EL' : (player.manual ? 'M' : 'D') + (player.gearNo || 1);
     if (info) {
       this.streetEl.textContent = info.street || '';
       this.streetEl.style.visibility = info.street ? 'visible' : 'hidden';

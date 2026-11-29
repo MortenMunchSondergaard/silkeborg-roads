@@ -80,6 +80,15 @@
   #bigmap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; display: none; cursor: crosshair; }
   #blink { display: flex; justify-content: space-between; padding: 0 16px; margin-bottom: -6px; font-size: 20px; color: #2a3a2e; }
   #blink .on { color: #2bff5e; text-shadow: 0 0 8px #2bff5e; }
+  #wheelBtns { margin-top: 8px; }
+  #wheelBtns .wbHead { margin: 6px 0 4px; font-weight: 600; color: #cfdbe6; font-size: 13px; }
+  #wheelBtns .wbHead small { font-weight: 400; color: #8fa1b3; margin-left: 6px; }
+  #wheelBtnRows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; }
+  .wbRow { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #e6edf3; }
+  .wbRow span { flex: 1; }
+  .wbRow b { min-width: 52px; font-weight: 600; color: #9fd0ff; text-align: right; }
+  .wbRow button { padding: 2px 8px !important; font-size: 12px !important; }
+  .wbRow.listen b { color: #ffd84a; }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -98,6 +107,7 @@
       <b><kbd>Mellemrum</kbd> + <kbd>W</kbd></b><span>Launch control, når du holder stille – slip mellemrum for at skyde af sted</span>
       <b><kbd>V</kbd></b><span>Skift køretøj: Lambo SVJ, BMW M4, Porsche 911 GT3 RS, Tesla Roadster, Noahs lorte panda, el-fatbike, el-løbehjul G4</span>
       <b><kbd>Shift</kbd></b><span>Stejl på løbehjul og fatbike: Shift + speeder løfter, speeder holder, S sænker</span>
+      <b><kbd>N</kbd> · <kbd>G</kbd> · <kbd>F</kbd></b><span>Manuelt/automatisk gear · gear op · gear ned (manuelt gear har frigear N og bakgear R under 1. gear)</span>
       <b><kbd>C</kbd></b><span>Skift kamera (førsteperson, bagfra, oppefra)</span>
       <b><kbd>B</kbd> · mus</b><span>Inde i bilen: hold B for at kigge bagud, eller hold museknappen nede og træk for at se dig omkring</span>
       <b><kbd>Q</kbd> · <kbd>E</kbd></b><span>Blink til venstre · højre</span>
@@ -133,6 +143,7 @@
     <div id="menuRows"></div>
     <h3>Rat og pedaler</h3>
     <div class="mrow" style="margin-top:0"><span id="wheelStat" style="flex:1;font-weight:400;color:#fff">Intet rat fundet</span><div style="flex:0 0 auto"><button id="btnWheel" tabindex="-1">Indstil rat og pedaler</button><button id="btnWheelOff" tabindex="-1">Glem</button></div></div>
+    <div id="wheelBtns" class="hidden"><p class="wbHead">Knapper på rattet <small>Tryk Tildel og derefter knappen på rattet</small></p><div id="wheelBtnRows"></div></div>
     <div id="wheelWiz" class="hidden"></div>
     <button id="btnResume" tabindex="-1">Fortsæt  (Esc)</button>
   </div></div>

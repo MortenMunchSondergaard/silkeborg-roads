@@ -68,6 +68,7 @@ export class Player {
     this.x = 0; this.z = 0; this.h = 0; this.v = 0; this.steer = 0;
     this.cx = 0; this.cz = 0; this.vx = 0; this.vz = 0;
     this.gear = 'D'; this.rpm = 1000; this.throttle = 0; this.braking = false;
+    this.manual = false; this.mgear = 1; this.clutch = 0; this.shiftT = 0; this.pedal = 0;
     this.surface = 'road'; this.sink = 0; this.safe = { x: 0, z: 0, h: 0 }; this.safeT = 0;
     this.pitch = 0; this.roll = 0; this.onReset = null;
     this.group = new THREE.Group();
@@ -293,6 +294,7 @@ export class Player {
     if (kind === 'bike') this.v = Math.max(-1.5, Math.min(this.v, 12));
     if (kind === 'scooter') this.v = Math.max(-1.5, Math.min(this.v, 29));
     if (kind === 'panda') this.v = Math.max(-7, Math.min(this.v, 37));
+    if (this.manual) this.setManual(true);         // vaelg et gear, der passer til den nye bil
     this.sync();
   }
 
@@ -390,6 +392,36 @@ export class Player {
     M.stalks.wipe.rotation.z = M.shield.run ? -0.22 : 0;
   }
 
+  /** Kan bilen koere med manuelt gear? (elbilen og de tohjulede har kun ét gear) */
+  get canManual() { return !!this.cfg.car && !this.cfg.ev; }
+
+  /** Fartomraadet (km/t) for et gear: fra hvor det traekker godt, til omdrejningsbegraenseren. */
+  band(g) {
+    const G = this.cfg.G, n = G.length - 1;
+    return [g > 1 ? G[g - 1] * 0.62 : 0, g < n ? G[g] : G[n - 1] * 1.3];
+  }
+
+  /** Slaar manuelt gear til eller fra. Ved skift vaelges det gear, der passer til farten. */
+  setManual(on) {
+    this.manual = !!on;
+    if (!this.canManual) return;
+    const kmh = Math.abs(this.v) * 3.6, G = this.cfg.G;
+    let gi = 0; while (kmh > G[gi + 1]) gi++;
+    this.mgear = this.v < -0.4 ? -1 : gi + 1;
+  }
+
+  /** Skift et gear op (1) eller ned (-1). Returnerer en besked, hvis det ikke kan lade sig goere. */
+  shift(d, clutchNeeded) {
+    if (!this.manual || !this.canManual) return this.canManual ? 'Slå manuelt gear til med N' : this.cfg.name + ' har kun ét gear';
+    if (clutchNeeded && (this.clutch || 0) < 0.5) return 'Træd koblingen ned for at skifte gear';
+    const n = this.cfg.G.length - 1;
+    const g = Math.max(-1, Math.min(n, this.mgear + d));
+    if (g === -1 && this.v > 1.5) return 'Bilen skal holde stille, før du kan sætte i bakgear';
+    if (g === this.mgear) return '';
+    this.mgear = g; this.shiftT = clutchNeeded ? 0 : 0.18;
+    return '';
+  }
+
   /** Blinklys: -1 venstre, 1 hoejre, 0 fra. Samme retning igen slaar fra. */
   setBlink(dir) {
     this.blink = dir && this.blink === dir ? 0 : dir;
@@ -409,7 +441,7 @@ export class Player {
     const { x, tex } = this.gauge, K = this.cfg, W = 512, Hh = 192, ui = this.ui;
     if (this.screenTex && this.fp) this.screenTex.needsUpdate = true;
     x.fillStyle = '#050607'; x.fillRect(0, 0, W, Hh);
-    const kmh = Math.abs(this.v) * 3.6, gearTxt = this.gear === 'R' ? 'R' : K.ev ? 'D' : String(this.gearNo || 1);
+    const kmh = Math.abs(this.v) * 3.6, gearTxt = this.gear === 'R' ? 'R' : this.gear === 'N' ? 'N' : K.ev ? 'D' : String(this.gearNo || 1);
     const dial = (cx, val, max, step, label, red, o = {}) => {
       const cy = o.cy || 104, R = o.R || 82, a0 = Math.PI * 0.8, a1 = Math.PI * 2.2, ink = o.ink || '#e9edf2';
       if (o.face) { x.fillStyle = o.face; x.beginPath(); x.arc(cx, cy, R + 4, 0, 6.3); x.fill(); }
@@ -474,7 +506,7 @@ export class Player {
       else dial(104, this.rpm / 1000, maxR, 1, 'x1000 o/min', K.red / 1000);
       dial(408, kmh, K.vmaxDial, K.vmaxDial / 8, 'km/t');
       x.fillStyle = '#fff'; x.font = '700 58px Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(this.gear === 'R' ? 'R' : K.ev ? 'D' : String(this.gearNo || 1), 256, 78);
+      x.fillText(gearTxt, 256, 78);
       x.font = '700 30px Helvetica, Arial'; x.fillStyle = '#7fd4ff'; x.fillText(String(Math.round(kmh)), 256, 134);
       x.font = '600 12px Helvetica, Arial'; x.fillStyle = '#8f9aa6'; x.fillText('KM/T', 256, 158);
     } else {
@@ -495,18 +527,30 @@ export class Player {
     if (this.fallT > 0) inp = { up: 0, down: 0, steer: 0, hand: true, wheelie: false };      // ligger paa asfalten
     const v = this.v, av = Math.abs(v);
     let throttle = 0, brake = 0;
-    if (v > 0.4) { throttle = inp.up; brake = inp.down; this.gear = 'D'; }
+    const man = this.manual && K.car && !K.ev;
+    this.clutch = man ? inp.clutch || 0 : 0;
+    if (this.shiftT > 0) this.shiftT -= dt;
+    if (man) {
+      // manuelt gear: speederen koerer i den retning, gearet peger; bremsen bremser bare
+      const g = this.mgear;
+      brake = inp.down;
+      if (g > 0 && v > -0.5) throttle = inp.up;
+      else if (g === -1 && v < 0.5) throttle = -inp.up;
+      this.gear = g === -1 ? 'R' : g === 0 ? 'N' : 'D';
+    }
+    else if (v > 0.4) { throttle = inp.up; brake = inp.down; this.gear = 'D'; }
     else if (v < -0.4) { throttle = -inp.down; brake = inp.up; this.gear = 'R'; }
     else if (inp.up) { throttle = inp.up; this.gear = 'D'; }
     else if (inp.down && !inp.noRev) { throttle = -inp.down; this.gear = 'R'; }     // bremsepedalen bakker ikke; det goer S-tasten
     if (inp.hand) brake = 1;
+    this.pedal = inp.up;
     // burnout: speeder og bremse samtidig mens bilen holder stille -> baghjulene spinner
     const burn = !!K.car && inp.up > 0 && inp.down > 0 && av < 2.5;
     this.burnout = burn;
-    if (burn) { throttle = 0; brake = 1; this.gear = 'D'; }
+    if (burn) { throttle = 0; brake = 1; if (!man) this.gear = 'D'; }
     // launch control: staa stille og hold mellemrum + speeder. Slip mellemrum, saa skyder bilen af sted med perfekt greb
     const armed = !!K.car && !!inp.hand && inp.up > 0 && av < 1.5 && !burn;
-    if (armed) { throttle = 0; brake = 1; this.gear = 'D'; }
+    if (armed) { throttle = 0; brake = 1; if (!man) this.gear = 'D'; }
     if (this.launchArmed && !armed && inp.up > 0 && !inp.hand) this.launchT = 2.8;
     if (!inp.up || inp.down) this.launchT = 0;
     this.launchArmed = armed;
@@ -538,11 +582,23 @@ export class Player {
       if (want > lim) { tcSpin = Math.min(1, (want / lim - 1) * 1.4 + 0.25); F = Math.min(F, lim * 0.88); }
     }
     if (lnc) { F = throttle * Math.min(K.fmax * 1.2 * rb, (K.power * 1.15 * rb) / Math.max(av, 1)); tcSpin = 0; }      // launch: fuld kraft uden hjulspin
+    let mfrac = 0;                                                 // manuelt gear: hvor hoejt motoren drejer (0-1)
+    if (man && this.mgear > 0) {
+      const [blo, bhi] = this.band(this.mgear), kw = av * 3.6;
+      mfrac = Math.max(0, (kw - blo) / (bhi - blo));
+      if (F > 0) {
+        let eff = this.mgear === 1 ? 1 : Math.max(0.2, Math.min(1, 0.25 + (kw / Math.max(blo, 1)) * 0.75));     // for hoejt gear: motoren traekker tungt
+        if (kw >= bhi) eff = 0;                                    // omdrejningsbegraenser
+        F *= eff * (this.shiftT > 0 ? 0.15 : 1);
+      }
+    }
+    if (man) F *= 1 - this.clutch;                                 // koblingen trykket ned: intet traek
     this.tcSpin = tcSpin;
     const drag = K.drag * v * av * (this.onRail ? 0.35 : 1);
     const roll = (onRoad ? K.roll : sand ? K.rollOff * 4.5 : K.rollOff) * Math.sign(v) * Math.min(1, av * 2);
     let a = (F - drag - roll) / K.mass;
-    if (!throttle && av > 0.05) a -= Math.sign(v) * 0.35;          // motorbremse
+    if (!throttle && av > 0.05) a -= Math.sign(v) * (man && this.mgear > 0 ? (0.35 + 1.4 * Math.min(mfrac, 1)) * (1 - this.clutch) : man && this.mgear === 0 ? 0.15 : 0.35);          // motorbremse, kraftigere i lavt gear
+    if (man && this.mgear > 0 && mfrac > 1 && this.clutch < 0.5) a -= Math.sign(v) * 3.5;     // gearet ned for tidligt: motoren bremser hårdt
     a -= 9.81 * Math.sin(this.gp);                                 // tyngdekraften paa bakker
     if (brake) {
       const dec = (onRoad ? K.brake * trc : K.brakeOff * Math.min(1, trc + 0.25)) * brake;
@@ -705,7 +761,15 @@ export class Player {
     const tr = this.launchArmed ? (K.ev ? 0 : K.red * 0.6 + Math.sin(performance.now() * 0.05) * 160)      // launch control holder omdrejningerne
       : this.burnout ? K.red - 320 + Math.sin(performance.now() * 0.045) * 230      // hakker paa omdrejningsbegraenseren
       : K.idle + (K.red - K.idle) * ((kmh - lo) / (G[gi + 1] - lo)) + this.throttle * 400;
-    this.rpm += (tr - this.rpm) * Math.min(1, dt * (tr < this.rpm ? 5 : 9));
-    this.gearNo = gi + 1;
+    let trM = tr;
+    if (man) {
+      const g = this.mgear;
+      if (g === 0 || this.clutch > 0.5) trM = K.idle + (K.red - K.idle) * 0.95 * (this.pedal || 0);            // frigear/kobling: motoren kan rives op
+      else if (g === -1) trM = K.idle + kmh * 140 + this.throttle * 300;
+      else { const [blo, bhi] = this.band(g); trM = K.idle + (K.red - K.idle) * Math.max(0, (kmh - blo) / (bhi - blo)); if (kmh >= bhi) trM = K.red + Math.sin(performance.now() * 0.06) * 150; }
+      if ((g === 0 || this.clutch > 0.5) && this.pedal > 0) this.throttle = Math.max(this.throttle, this.pedal);
+    }
+    this.rpm += (trM - this.rpm) * Math.min(1, dt * (trM < this.rpm ? 5 : 9));
+    this.gearNo = man ? Math.max(1, this.mgear) : gi + 1;
   }
 }
