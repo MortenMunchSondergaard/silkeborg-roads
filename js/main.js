@@ -191,6 +191,7 @@ async function boot() {
       ['Traction control', 'X', ['Fra', 'Til'], () => (player.tc ? 1 : 0), (i) => setTC(!!i, true)],
       ['Gearkasse', 'N', ['Automatisk', 'Manuel'], () => (opts.manual ? 1 : 0), (i) => setGearbox(!!i, true)],
       ['Kobling ved gearskift', '–', ['Ikke krævet', 'Krævet'], () => (opts.clutch ? 1 : 0), (i) => setClutchReq(!!i, true)],
+      ['Rattets drejning', '–', ['540°', '900°', '1080°'], () => [540, 900, 1080].indexOf(opts.wheelDeg || 900), (i) => { opts.wheelDeg = [540, 900, 1080][i]; saveOpts(); menuRefresh(); }],
     ];
     for (const [name, key, opts, get, set] of rows) {
       const row = document.createElement('div'), lab = document.createElement('span'), box = document.createElement('div');
@@ -223,7 +224,9 @@ async function boot() {
     const C = wheelCfg, ped = (q) => { const v = cl((p.axes[q.a] - q.rest) / (q.full - q.rest), 0, 1); return v < 0.04 ? 0 : v; };
     let st = cl((p.axes[C.steer.a] - (C.steer.lo + C.steer.hi) / 2) / ((C.steer.hi - C.steer.lo) / 2), -1, 1);
     if (Math.abs(st) < 0.01) st = 0;
-    return { steer: st, gas: ped(C.gas), brake: ped(C.brake), clutch: C.clutch ? ped(C.clutch) : 0, hand: C.hand != null && !!(p.buttons[C.hand] && p.buttons[C.hand].pressed) };
+    const dir = Math.sign(C.steer.hi - C.steer.lo) || 1;
+    const wheel = ((p.axes[C.steer.a] - (C.steer.lo + C.steer.hi) / 2) * dir * ((opts.wheelDeg || 900) / 2) * Math.PI) / 180;      // rattets vinkel i radianer
+    return { steer: st, wheel, gas: ped(C.gas), brake: ped(C.brake), clutch: C.clutch ? ped(C.clutch) : 0, hand: C.hand != null && !!(p.buttons[C.hand] && p.buttons[C.hand].pressed) };
   }
   {
     const stat = document.getElementById('wheelStat'), wiz = document.getElementById('wheelWiz'), bW = document.getElementById('btnWheel'), bOff = document.getElementById('btnWheelOff');
@@ -519,10 +522,10 @@ async function boot() {
     inp.wheelie = !!(keys.ShiftLeft || keys.ShiftRight);
     // rat og pedaler laegges oven i tastaturet; tasterne vinder, hvis de bruges
     const wh = started ? readWheel() : null;
-    inp.direct = false; inp.noRev = false; inp.clutch = wh ? wh.clutch : 0;
+    inp.direct = false; inp.noRev = false; inp.clutch = wh ? wh.clutch : 0; inp.wheel = null;
     if (wh) {
       if (!inp.down && wh.brake) inp.noRev = true;
-      if (!inp.steer) { inp.steer = wh.steer; inp.direct = true; }
+      if (!inp.steer) { inp.steer = wh.steer; inp.direct = true; inp.wheel = wh.wheel; }
       inp.up = Math.max(inp.up, wh.gas); inp.down = Math.max(inp.down, wh.brake); inp.hand = inp.hand || wh.hand;
     }
 

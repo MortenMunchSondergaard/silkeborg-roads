@@ -613,9 +613,19 @@ export class Player {
 
     // styring: mindre udslag ved hoej fart
     const sp = Math.abs(this.v);
-    const maxSteer = Math.min(K.maxSteer, Math.atan((K.L * (onRoad ? K.grip * (K.hs || 1) * (1 + (K.aero || 0) * Math.min(1, sp / 70)) * this.wet : K.gripOff * Math.min(1, this.wet + 0.25))) / Math.max(sp * sp, 1)));
-    const target = inp.steer * maxSteer * Math.max(0.12, 1 - (this.wheelie || 0) * 0.85);
-    const rate = (Math.abs(target) < Math.abs(this.steer) ? 2.6 : 1.5 + 1.2 / (1 + sp * 0.1)) * (K.steerRate || 1) * (inp.direct ? 4 : 1) * dt;        // med rat foelger hjulene rattet direkte
+    const gripSteer = Math.atan((K.L * (onRoad ? K.grip * (K.hs || 1) * (1 + (K.aero || 0) * Math.min(1, sp / 70)) * this.wet : K.gripOff * Math.min(1, this.wet + 0.25))) / Math.max(sp * sp, 1));
+    const maxSteer = Math.min(K.maxSteer, gripSteer);
+    let target = inp.steer * maxSteer * Math.max(0.12, 1 - (this.wheelie || 0) * 0.85);
+    this.skid = 0; this.wheelAng = null;
+    if (K.car && inp.wheel != null) {
+      // rat 1:1: rattet i bilen drejer lige saa meget som det rigtige rat. Fuldt udslag ved 450° til hver side (et rat paa 900°)
+      const want = inp.wheel / (7.854 / K.maxSteer);
+      target = Math.max(-maxSteer, Math.min(maxSteer, want));
+      this.wheelAng = inp.wheel;
+      // drejer man mere, end daekkene kan holde, hviner de, og bilen drejer ikke mere
+      if (gripSteer < K.maxSteer && sp > 4) this.skid = Math.min(1, Math.max(0, (Math.abs(want) / gripSteer - 1.1) * 0.9)) * Math.min(1, sp / 12);
+    }
+    const rate = (Math.abs(target) < Math.abs(this.steer) ? 2.6 : 1.5 + 1.2 / (1 + sp * 0.1)) * (K.steerRate || 1) * (inp.wheel != null ? 10 : inp.direct ? 4 : 1) * dt;        // med rat foelger hjulene rattet direkte
     this.steer += Math.max(-rate, Math.min(rate, target - this.steer));
     if (Math.abs(this.steer) > maxSteer) this.steer = Math.sign(this.steer) * maxSteer;
     const yaw = (this.v / K.L) * Math.tan(this.steer);
@@ -698,7 +708,7 @@ export class Player {
         if (w.front) w.pivot.rotation.y = -this.steer;
         w.w.rotation.x -= !w.front && this.burnout ? 75 * dt : (this.v * dt) / K.wheelR;
       }
-      M.swheel.rotation.z = -this.steer * 3.2;
+      M.swheel.rotation.z = this.wheelAng != null ? -this.wheelAng : -this.steer * 3.2;     // med rat: samme vinkel som det rigtige rat
       // foereren: hoejre fod flytter mellem speeder og bremse, haenderne foelger rattet
       const D = M.drv, onBrake = this.braking || this.burnout;
       D.footX += ((onBrake ? D.brakeX : D.gasX) - D.footX) * Math.min(1, dt * 14);

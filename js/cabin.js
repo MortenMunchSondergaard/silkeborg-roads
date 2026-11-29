@@ -187,8 +187,9 @@ export function buildCabin(kind, K, P) {
     fit(0.44, 0.15, 0.1, dy + 0.17, dz + 0.0, -0.12);
     interior.add(box(0.46, 0.17, 0.025, black, 0.1, dy + 0.17, dz - 0.016, -0.12));
   } else if (S.screen === 'tall') {
-    fit(0.25, 0.3, 0.02, dy + 0.12, dz + 0.1, -0.32);
-    interior.add(box(0.27, 0.32, 0.03, black, 0.02, dy + 0.12, dz + 0.08, -0.32));
+    // sidder lavt foran instrumentbraettet, saa den ikke tager udsynet gennem forruden
+    fit(0.24, 0.24, 0.03, dy - 0.03, dz + 0.24, -0.38);
+    interior.add(box(0.26, 0.26, 0.03, black, 0.03, dy - 0.03, dz + 0.22, -0.38));
   } else {
     // Pandaen har en enkel radio med ravgult display og to drejeknapper
     scr.geometry.dispose(); scr.geometry = new THREE.PlaneGeometry(0.16, 0.045);

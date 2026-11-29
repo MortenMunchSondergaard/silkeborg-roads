@@ -432,7 +432,7 @@ export class EngineSound {
         bang((0.35 + Math.random() * 0.65) * (big ? 1.7 : 1), (S.rpmRate ? 0.022 + Math.random() * 0.04 : 0.035 + Math.random() * 0.07) * (big ? 2.2 : 1), big);
       }
     }
-    this.screech.gain.setTargetAtTime(on && (!bike || ev) ? (player.spin || 0) * 0.16 : 0, t, 0.08);
+    this.screech.gain.setTargetAtTime(on && (!bike || ev) ? Math.max(player.spin || 0, (player.skid || 0) * 0.85) * 0.16 : 0, t, 0.08);      // hjulspin og daek, der ikke kan holde i svinget
     const sp = Math.abs(player.v);
     // elbilen hviner dybere og kraftigere end cyklen, og der kommer vindsus ved hoej fart
     this.el.o.frequency.setTargetAtTime(ev ? 210 + sp * 26 : 160 + sp * 55, t, 0.05);
