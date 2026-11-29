@@ -3,10 +3,12 @@ import { carGeometries } from './carmodel.js';
 import { LIFT } from './world.js';
 
 const HEAT = { red: 40, speed: 30, crash: 45, ped: 90, wrong: 22, oneway: 28, wall: 25, blink: 3 };
+// heat: hvor meget koerefejl taeller · seenR: hvor langt vaek en patrulje ser dig · tolSeen/tolUnseen: (gange fartgraensen, plus km/t) over graensen, foer farten i sig selv
+// giver ballade, med og uden patrulje i naerheden · decay: hvor hurtigt de glemmer dig · cool: sekunders ro efter en jagt
 export const DIFFS = [
-  { name: 'Let', vmax: 24, acc: 3.6, lostD: 150, lostT: 5, cars: 1 },
-  { name: 'Mellem', vmax: 46, acc: 5.5, lostD: 220, lostT: 8, cars: 2 },
-  { name: 'Svær', vmax: 68, acc: 7.5, lostD: 290, lostT: 11, cars: 3 },
+  { name: 'Let', vmax: 24, acc: 3.6, lostD: 150, lostT: 5, cars: 1, heat: 0.4, seenR: 45, tolSeen: [1.0, 25], tolUnseen: [1.6, 60], decay: 10, cool: 90 },
+  { name: 'Mellem', vmax: 46, acc: 5.5, lostD: 220, lostT: 8, cars: 2, heat: 1, seenR: 75, tolSeen: [0.7, 15], tolUnseen: [1.2, 40], decay: 6, cool: 45 },
+  { name: 'Svær', vmax: 68, acc: 7.5, lostD: 290, lostT: 11, cars: 3, heat: 2.6, seenR: 130, tolSeen: [0.2, 5], tolUnseen: [0.4, 10], decay: 0.6, cool: 12 },
 ];
 const _c = {};
 
@@ -43,7 +45,7 @@ export class Police {
   offence(type) {
     if (!this.enabled) return;
     // en patrulje i naerheden ser det hele; ellers skal der meget mere til, foer nogen ringer til politiet
-    this.heat = Math.min(200, this.heat + (HEAT[type] || 10) * (this.seen ? 1.2 : 0.35));
+    this.heat = Math.min(200, this.heat + (HEAT[type] || 10) * (this.seen ? 1.2 : 0.35) * this.diff.heat);
   }
 
   toggle() {
@@ -53,7 +55,7 @@ export class Police {
   }
 
   end() {
-    if (this.active) this.cool = 45;                              // ro et stykke tid efter en jagt
+    if (this.active) this.cool = this.diff.cool;                  // ro et stykke tid efter en jagt (kortere paa svær)
     this.active = false; this.heat = 0; this.lostT = 0; this.stopT = 0;
     for (const c of this.cars) { c.seg = null; c.grp.visible = false; }
     this.siren(0);
@@ -103,6 +105,16 @@ export class Police {
     this.sg.gain.setTargetAtTime(this.sound.on ? level * 0.09 : 0, t, 0.08);
   }
 
+  /** Spilleren dytter ad en patruljevogn taet paa: betjentene vil have en snak og stopper dig. */
+  honk(player) {
+    if (!this.enabled || this.active) return false;
+    for (const c of this.traffic.cars) {
+      if (c.T.name !== 'police' || !c.seg) continue;
+      if (Math.hypot(c.rx - player.cx, c.rz - player.cz) < 40) { this.cool = 0; this.heat = Math.max(this.heat, 75); this.honkMsg = true; return true; }
+    }
+    return false;
+  }
+
   update(dt, player) {
     this.t += dt;
     if (!this.enabled) return;
@@ -112,7 +124,7 @@ export class Police {
     // er der en patruljevogn fra trafikken taet paa?
     this.seen = null;
     if (!this.active) {
-      let bd = 75;
+      let bd = this.diff.seenR;
       for (const c of this.traffic.cars) {
         if (c.T.name !== 'police' || !c.seg) continue;
         const d = Math.hypot(c.rx - player.cx, c.rz - player.cz);
@@ -121,8 +133,9 @@ export class Police {
     }
     this.cool = Math.max(0, (this.cool || 0) - dt);
     const over = e ? sp * 3.6 - e.ms : 0;
-    if (e && (this.active || this.seen ? over > e.ms * 0.7 + 15 : over > e.ms * 1.2 + 40)) this.heat = Math.min(200, this.heat + (this.active || this.seen ? 22 : 7) * dt);
-    else if (!this.active) this.heat = Math.max(0, this.heat - 6 * dt);
+    const D0 = this.diff, tol = this.active || this.seen ? D0.tolSeen : D0.tolUnseen;
+    if (e && over > e.ms * tol[0] + tol[1]) this.heat = Math.min(200, this.heat + (this.active || this.seen ? 22 : 7) * D0.heat * dt);
+    else if (!this.active) this.heat = Math.max(0, this.heat - D0.decay * dt);
     if (this.cool > 0 && !this.active) this.heat = Math.min(this.heat, 40);
 
     if (!this.active) {
@@ -134,7 +147,8 @@ export class Police {
           c0.x = c0.rx = n.rx; c0.z = c0.rz = n.rz; c0.h = Math.atan2(n.dx, -n.dz); c0.v = n.v; c0.stuck = 0; c0.seg = true; c0.grp.visible = true;
           this.traffic.spawn(n, player, 120);
         } else this.place(c0, player, true);
-        this.hud.message('Politiet har set dig – stands bilen, eller prøv at slippe væk!', 4);
+        this.hud.message(this.honkMsg ? 'Du dyttede ad politiet – de stopper dig! Hold ind til siden.' : 'Politiet har set dig – stands bilen, eller prøv at slippe væk!', 4);
+        this.honkMsg = false;
       }
       return;
     }

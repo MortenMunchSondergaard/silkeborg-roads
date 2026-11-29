@@ -114,6 +114,20 @@ export class Peds {
     return true;
   }
 
+  /** Spilleren dytter: fodgaengere taet paa hopper og skynder sig vaek; de, der venter ved vejen, bliver staaende. */
+  honk(player) {
+    for (const p of this.list) {
+      if (!p.seg || Math.hypot(p.x - player.cx, p.z - player.cz) > 24) continue;
+      p.hurry = 3.5; p.jump = 0.45;
+      if (p.state === 'wait') p.waitT = 0;
+      else if (p.state === 'walk') {
+        // gaa vaek fra bilen
+        const w = p.seg, fx = Math.sin(player.h), fz = -Math.cos(player.h);
+        if ((p.dx * fx + p.dz * fz) < 0) p.dir = -p.dir;
+      }
+    }
+  }
+
   update(dt, player, lists) {
     const g = this.g;
     for (const p of this.list) {
@@ -123,7 +137,7 @@ export class Peds {
       let moving = true;
       if (p.state === 'walk') {
         const s0 = p.s;
-        p.s += p.dir * p.v * dt;
+        p.s += p.dir * p.v * (p.hurry > 0 ? 2.6 : 1) * dt;
         const w = p.seg;
         for (const zb of w.zebras) {
           if ((s0 - zb.s) * (p.s - zb.s) <= 0 && s0 !== p.s && this.rng() < 0.45) {
@@ -163,7 +177,7 @@ export class Peds {
         if ((p.waitT > 0.7 && this.safe(p, player, lists)) || p.waitT > 18) { p.state = 'cross'; this.crossers.push(p); }
       } else {
         const c = p.cross;
-        c.t += (p.v * 1.2 * dt) / c.len;
+        c.t += (p.v * 1.2 * (p.hurry > 0 ? 2.6 : 1) * dt) / c.len;
         p.dx = (c.x1 - c.x0) / c.len; p.dz = (c.z1 - c.z0) / c.len;
         if (c.t >= 1) {
           const i = this.crossers.indexOf(p);
@@ -171,6 +185,8 @@ export class Peds {
           p.seg = c.next.p; p.s = c.next.s; p.dir = c.next.dir; p.state = 'walk'; p.x = c.x1; p.z = c.z1;
         } else { p.x = c.x0 + (c.x1 - c.x0) * c.t; p.z = c.z0 + (c.z1 - c.z0) * c.t; }
       }
+      if (p.hurry > 0) p.hurry -= dt;
+      if (p.jump > 0) p.jump -= dt;
       p.rx = p.x; p.rz = p.z; p.moving = moving;
       if (moving) p.phase += dt * p.v * 5.2;
 
@@ -194,7 +210,8 @@ export class Peds {
       if (!p.seg) r.position.set(0, -80, 0);
       else {
         const sw = p.moving ? Math.sin(p.phase) : 0;
-        r.position.set(p.x, this.H(p.x, p.z) + LIFT - 0.02 + Math.abs(sw) * 0.025, p.z);
+        const hop = p.jump > 0 ? Math.sin((1 - p.jump / 0.45) * Math.PI) * 0.45 : 0;          // forskraekket hop
+        r.position.set(p.x, this.H(p.x, p.z) + LIFT - 0.02 + Math.abs(sw) * 0.025 + hop, p.z);
         r.rotation.y = -Math.atan2(p.dx, -p.dz) + Math.PI;      // figuren er modelleret med front mod +z
         lp.userData.sw = sw;
       }

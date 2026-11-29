@@ -504,6 +504,14 @@ export class Player {
     const burn = !!K.car && inp.up > 0 && inp.down > 0 && av < 2.5;
     this.burnout = burn;
     if (burn) { throttle = 0; brake = 1; this.gear = 'D'; }
+    // launch control: staa stille og hold mellemrum + speeder. Slip mellemrum, saa skyder bilen af sted med perfekt greb
+    const armed = !!K.car && !!inp.hand && inp.up > 0 && av < 1.5 && !burn;
+    if (armed) { throttle = 0; brake = 1; this.gear = 'D'; }
+    if (this.launchArmed && !armed && inp.up > 0 && !inp.hand) this.launchT = 2.8;
+    if (!inp.up || inp.down) this.launchT = 0;
+    this.launchArmed = armed;
+    if (this.launchT > 0) this.launchT -= dt;
+    const lnc = this.launchT > 0 && throttle > 0;
 
     // underlag
     const seg = world.nearestRoad(this.cx, this.cz);
@@ -529,6 +537,7 @@ export class Player {
       const want = throttle * Math.min(K.fmax, K.power / Math.max(av, 1));
       if (want > lim) { tcSpin = Math.min(1, (want / lim - 1) * 1.4 + 0.25); F = Math.min(F, lim * 0.88); }
     }
+    if (lnc) { F = throttle * Math.min(K.fmax * 1.2 * rb, (K.power * 1.15 * rb) / Math.max(av, 1)); tcSpin = 0; }      // launch: fuld kraft uden hjulspin
     this.tcSpin = tcSpin;
     const drag = K.drag * v * av * (this.onRail ? 0.35 : 1);
     const roll = (onRoad ? K.roll : sand ? K.rollOff * 4.5 : K.rollOff) * Math.sign(v) * Math.min(1, av * 2);
@@ -542,7 +551,7 @@ export class Player {
     this.v += a * dt;
     if (!throttle && Math.abs(this.v) < 0.3) this.v = 0;           // holder stille paa bakker
     if (!onRoad && Math.abs(this.v) > (sand ? 14 : K.offMax)) this.v *= 1 - dt * (sand ? 1.6 : 0.5);
-    this.acc = a; this.throttle = burn ? 1 : Math.abs(throttle); this.braking = brake > 0;
+    this.acc = a; this.throttle = burn || armed ? 1 : Math.abs(throttle); this.braking = brake > 0 && !armed;
     // hjulspin: fuld roeg ved burnout, lidt ved haard start og ved haandbremse i fart
     this.spin = burn ? 1 : !K.car || !onRoad ? 0 : (tcSpin ? 0.35 + tcSpin * 0.65 : slip ? 0.4 : throttle > 0.9 && av < 9 && K.fmax > 9000 ? 0.3 : inp.hand && av > 8 ? 0.5 : 0);
 
@@ -693,7 +702,8 @@ export class Player {
     let gi = 0;
     while (kmh > G[gi + 1]) gi++;
     const lo = G[gi] * 0.62;
-    const tr = this.burnout ? K.red - 320 + Math.sin(performance.now() * 0.045) * 230      // hakker paa omdrejningsbegraenseren
+    const tr = this.launchArmed ? (K.ev ? 0 : K.red * 0.6 + Math.sin(performance.now() * 0.05) * 160)      // launch control holder omdrejningerne
+      : this.burnout ? K.red - 320 + Math.sin(performance.now() * 0.045) * 230      // hakker paa omdrejningsbegraenseren
       : K.idle + (K.red - K.idle) * ((kmh - lo) / (G[gi + 1] - lo)) + this.throttle * 400;
     this.rpm += (tr - this.rpm) * Math.min(1, dt * (tr < this.rpm ? 5 : 9));
     this.gearNo = gi + 1;

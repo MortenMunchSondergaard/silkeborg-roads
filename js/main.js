@@ -122,7 +122,7 @@ async function boot() {
     diffIdx = (i + DIFFS.length) % DIFFS.length;
     police.diff = DIFFS[diffIdx];
     menuRefresh();
-    if (!quiet) hud.message('Politijagt: ' + police.diff.name + ' – politiet kører højst ' + Math.round(police.diff.vmax * 3.6) + ' km/t', 3);
+    if (!quiet) hud.message('Politi: ' + police.diff.name + ' – ' + ['de kommer sjældent', 'de kommer en gang imellem', 'de kommer tit'][diffIdx] + ' og kører højst ' + Math.round(police.diff.vmax * 3.6) + ' km/t', 3);
   }
   setDiff(1, true);
   // tandhjulet aabner og lukker indstillingsmenuen
@@ -308,6 +308,7 @@ async function boot() {
     if (e.code === 'KeyO') setDiff(diffIdx + 1);
     if (e.code === 'KeyT') setDensity(dens + 1);
     if (e.code === 'KeyY') setWeather(wIdx + 1);
+    if (e.code === 'KeyH') { traffic.honk(player); bikes.honk(player); peds.honk(player); police.honk(player); }      // dyt: folk og biler reagerer
     if (e.code === 'KeyQ') player.setBlink(-1);
     if (e.code === 'KeyE') player.setBlink(1);
   });
@@ -374,7 +375,7 @@ async function boot() {
   // ---------------------------------------------------------------- loekke
   status.textContent = '';
   document.getElementById('intro').classList.add('ready');
-  let terT = 0, lastBlink = false, lastRail = false, lapText = '';
+  let terT = 0, lastBlink = false, lastRail = false, lastLaunch = false, lapText = '';
   let last = performance.now(), slow = 0, info = null, lblT = 0, crashT = 0;
   const look = new THREE.Vector3();
 
@@ -466,6 +467,13 @@ async function boot() {
     if (player.blinkOn !== lastBlink) { lastBlink = player.blinkOn; if (player.blink) sound.tick(player.blinkOn); }
 
     // skinne-turbo: besked og bredere synsvinkel, saa farten kan maerkes
+    // launch control: klar, og afsted
+    if (player.launchArmed !== lastLaunch) {
+      if (player.launchArmed && started) hud.message('🚀 Launch control klar – slip mellemrum', 30);
+      else if (lastLaunch && player.launchT > 0) hud.message('🚀 Launch!', 1.2);
+      else if (lastLaunch) hud.message('', 0.01);
+      lastLaunch = player.launchArmed;
+    }
     if (player.onRail !== lastRail) { lastRail = player.onRail; if (lastRail && started) hud.message('🚄 Skinne-turbo!', 1.5); }
     const fovTo = (base) => {
       const want = base + (player.onRail ? 12 : 0);

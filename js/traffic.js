@@ -159,7 +159,7 @@ export class Traffic {
   tryEnter(c, node, rem, player) {
     const g = this.g, de = c.de, sig = g.sig[de];
     c.red = false;
-    if (sig) {
+    if (sig && !(c.honked > 0)) {           // dyttet ad: koerer frem, selv om der er roedt
       const st = sig.ctrl.st[sig.ph];
       if (st !== 'G' && !(st === 'Y' && rem < (c.v * c.v) / 6.5)) { c.red = true; return false; }
     }
@@ -196,6 +196,18 @@ export class Traffic {
     return true;
   }
 
+  /** Spilleren dytter: biler lige foran i samme retning flytter sig (koerer frem ved roedt lys og skynder sig). */
+  honk(player) {
+    const fx = Math.sin(player.h), fz = -Math.cos(player.h);
+    let n = 0;
+    for (const c of this.cars) {
+      if (!c.seg) continue;
+      const dx = c.rx - player.cx, dz = c.rz - player.cz, along = dx * fx + dz * fz, lat = Math.abs(dz * fx - dx * fz);
+      if (along > 1 && along < 32 && lat < 3.2 && c.dx * fx + c.dz * fz > 0.6) { c.honked = 5; n++; }
+    }
+    return n;
+  }
+
   update(dt, player) {
     const g = this.g, sqAB = 2 * Math.sqrt(A * B);
     for (const c of this.cars) {
@@ -209,7 +221,8 @@ export class Traffic {
         v0 = Math.min(v0, Math.sqrt(seg.vp[vi] ** 2 + 3.6 * Math.max(0, seg.cum[vi] - c.s)));
       }
       if (c.onLane && c.conn) v0 = Math.min(v0, Math.sqrt(c.conn.vturn ** 2 + 3.6 * Math.max(0, seg.len - c.s)));
-      v0 = Math.max(v0 * this.speedMul, 1);
+      v0 = Math.max(v0 * this.speedMul * (c.honked > 0 ? 1.4 : 1), 1);
+      if (c.honked > 0) c.honked -= dt;
       const free = 1 - (c.v / v0) ** 4;
       let acc = A * free;
       const consider = (gap, vl, s0) => {
