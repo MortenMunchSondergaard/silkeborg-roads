@@ -16,14 +16,14 @@ function setBar(m, ax, ay, az, bx, by, bz) {
 const limb = (t, mat) => new THREE.Mesh(new THREE.BoxGeometry(t, t, 1), mat);
 export const BALANCE = 0.95, FALL = 1.42;      // balancepunkt og vaeltegraense (radianer)
 const CFG = {
-  lambo: { name: 'Lamborghini Aventador SVJ', car: true, color: '#9bd40a', L: 2.7, rear: 1.35, mass: 1525, power: 566000, fmax: 16500, drag: 0.62, roll: 240, rollOff: 1500,
+  lambo: { name: 'Lamborghini Aventador SVJ', car: true, hs: 1.3, color: '#9bd40a', L: 2.7, rear: 1.35, mass: 1525, power: 566000, fmax: 16500, drag: 0.62, roll: 240, rollOff: 1500,
            brake: 17, brakeOff: 5.6, tcGrip: 0.8, grip: 11.5, gripOff: 4.4, maxSteer: 0.58, rev: 6000, revMax: 14, offMax: 28, half: 1.4, rad: 0.98,
            circles: [2.9, 0.2, -0.6], crad: 0.98, wheelR: 0.35, track: 0.86, wb: 1.35, wheelW: 0.32,
            eye: [-0.38, 1.0, 0.16], hood: [0.58, 0.4, -2.45, 1.96], dash: [0.74, -0.86], sw: [0.69, -0.42], vmaxDial: 360,
            cab: { yb: 0.64, yt: 1.08, zb: -1.27, zt: -0.54, wb: 0.8, wt: 0.64 }, bl: [0.88, 0.34, -2.36, 0.5, 2.46], flames: [[-0.17, 0.6, 2.62], [0.17, 0.6, 2.62]],
            G: [0, 62, 100, 140, 185, 235, 290, 600], idle: 1100, red: 8600,
            snd: { loops: 'v12d', ord: 1, scream: 0.16, lp: 3300, gain: 1, popRpm: 3800, popLen: 0.9, popRate: 14, popF: 520, popGain: 0.8, turbo: 0 } },
-  m4: { name: 'BMW M4 med burble-tune', car: true, color: '#1f5fd0', L: 2.86, rear: 1.43, mass: 1725, power: 375000, fmax: 12500, drag: 0.72, roll: 240, rollOff: 1500,
+  m4: { name: 'BMW M4 med burble-tune', car: true, hs: 1.3, color: '#1f5fd0', L: 2.86, rear: 1.43, mass: 1725, power: 375000, fmax: 12500, drag: 0.72, roll: 240, rollOff: 1500,
         brake: 15, brakeOff: 5.4, tcGrip: 0.72, grip: 9.6, gripOff: 4.4, maxSteer: 0.6, rev: 5500, revMax: 12, offMax: 28, half: 1.38, rad: 0.95,
         circles: [2.95, 0.2, -0.55], crad: 0.95, wheelR: 0.34, track: 0.82, wb: 1.43, wheelW: 0.28,
         eye: [-0.37, 1.22, 0.2], hood: [0.89, 0.79, -2.4, 1.86], dash: [0.92, -0.8], sw: [0.87, -0.3], vmaxDial: 320,
@@ -31,7 +31,7 @@ const CFG = {
         G: [0, 45, 75, 105, 140, 180, 220, 265, 600], idle: 900, red: 7200,
         snd: { loops: 'v8f', ord: 0.5, scream: 0.03, lp: 3000, gain: 1.15, dyn: 1, popRpm: 2600, popLen: 2.8, popRate: 11, rpmRate: 300, bigP: 0.22, backfire: 2.2, popF: 210, popQ: 2.2, lgain: 0.82, duck: 0.6, popGain: 3.6, crack: 0.5, thump: 1.1, shift: 0.7, bov: 0.08, turbo: 0.06 } },
   // banebil til gaden: let, enormt vejgreb og bremser, sekscylindret boxermotor der drejer 9.000 o/min
-  gt3: { name: 'Porsche 911 GT3 RS', car: true, color: '#f2c200', L: 2.46, rear: 1.23, mass: 1450, power: 520000, fmax: 21000, drag: 0.6, roll: 240, rollOff: 1500,
+  gt3: { name: 'Porsche 911 GT3 RS', car: true, hs: 1.3, color: '#f2c200', L: 2.46, rear: 1.23, mass: 1450, power: 520000, fmax: 21000, drag: 0.6, roll: 240, rollOff: 1500,
          brake: 27, brakeOff: 6.5, tcGrip: 0.95, grip: 21, aero: 0.3, gripOff: 4.6, maxSteer: 0.6, steerRate: 1.8, rev: 5500, revMax: 12, offMax: 28, half: 1.38, rad: 0.95,
          circles: [2.8, 0.2, -0.55], crad: 0.95, wheelR: 0.35, track: 0.84, wb: 1.23, wheelW: 0.31,
          eye: [-0.36, 1.08, 0.12], hood: [0.72, 0.6, -2.2, 1.84], dash: [0.8, -0.74], sw: [0.75, -0.28], vmaxDial: 340,
@@ -39,13 +39,13 @@ const CFG = {
          G: [0, 70, 108, 145, 185, 228, 275, 600], idle: 950, red: 9000,
          snd: { loops: 'b-i6r', loopN: 8, lgain: 1.05, ord: 0.5, scream: 0.1, lp: 3300, gain: 1, popRpm: 4500, popLen: 0.7, popRate: 10, popF: 460, popGain: 0.6, turbo: 0 } },
   // elbil i stil med Tesla Roadster: firehjulstraek, ét gear, 0-100 paa ca. 2 s og over 400 km/t
-  roadster: { name: 'Tesla Roadster', car: true, ev: true, color: '#c1121f', L: 2.7, rear: 1.35, mass: 2000, power: 1200000, fmax: 34000, drag: 0.7, roll: 240, rollOff: 1500,
+  roadster: { name: 'Tesla Roadster', car: true, hs: 1.3, ev: true, color: '#c1121f', L: 2.7, rear: 1.35, mass: 2000, power: 1200000, fmax: 34000, drag: 0.7, roll: 240, rollOff: 1500,
               brake: 17, brakeOff: 5.6, tcGrip: 0.95, grip: 19, steerRate: 1.7, gripOff: 4.4, maxSteer: 0.58, rev: 7000, revMax: 14, offMax: 28, half: 1.4, rad: 0.98,
               circles: [2.9, 0.2, -0.6], crad: 0.98, wheelR: 0.35, track: 0.86, wb: 1.35, wheelW: 0.3,
               eye: [-0.38, 1.02, 0.36], hood: [0.65, 0.45, -2.35, 1.92], dash: [0.76, -0.66], sw: [0.71, -0.22], vmaxDial: 440,
               cab: { yb: 0.66, yt: 1.12, zb: -1.05, zt: -0.36, wb: 0.8, wt: 0.62 }, bl: [0.88, 0.4, -2.28, 0.56, 2.38],
               G: [0, 440, 900], idle: 0, red: 18000 },
-  panda: { name: 'Fiat Panda', car: true, color: '#8d9196', L: 2.3, rear: 1.15, mass: 960, power: 33000, fmax: 2500, drag: 0.63, roll: 150, rollOff: 1100,
+  panda: { name: 'Noahs lorte panda', car: true, color: '#8d9196', L: 2.3, rear: 1.15, mass: 960, power: 33000, fmax: 2500, drag: 0.63, roll: 150, rollOff: 1100,
            brake: 7.6, brakeOff: 4.8, grip: 6.6, gripOff: 4.4, maxSteer: 0.62, rev: 2200, revMax: 7, offMax: 22, half: 1.05, rad: 0.82,
            circles: [2.25, 0.2, -0.4], crad: 0.82, wheelR: 0.28, track: 0.69, wb: 1.15, wheelW: 0.18,
            eye: [-0.33, 1.27, 0.12], hood: [0.93, 0.85, -1.8, 1.58], dash: [0.99, -0.68], sw: [0.95, -0.22], vmaxDial: 180,
@@ -548,7 +548,7 @@ export class Player {
 
     // styring: mindre udslag ved hoej fart
     const sp = Math.abs(this.v);
-    const maxSteer = Math.min(K.maxSteer, Math.atan((K.L * (onRoad ? K.grip * (1 + (K.aero || 0) * Math.min(1, sp / 70)) * this.wet : K.gripOff * Math.min(1, this.wet + 0.25))) / Math.max(sp * sp, 1)));
+    const maxSteer = Math.min(K.maxSteer, Math.atan((K.L * (onRoad ? K.grip * (K.hs || 1) * (1 + (K.aero || 0) * Math.min(1, sp / 70)) * this.wet : K.gripOff * Math.min(1, this.wet + 0.25))) / Math.max(sp * sp, 1)));
     const target = inp.steer * maxSteer * Math.max(0.12, 1 - (this.wheelie || 0) * 0.85);
     const rate = (Math.abs(target) < Math.abs(this.steer) ? 2.6 : 1.5 + 1.2 / (1 + sp * 0.1)) * (K.steerRate || 1) * (inp.direct ? 4 : 1) * dt;        // med rat foelger hjulene rattet direkte
     this.steer += Math.max(-rate, Math.min(rate, target - this.steer));
