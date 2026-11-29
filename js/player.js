@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LIFT } from './world.js';
 import { sportsGeometries, bikeGeometries, fatWheel, scooterGeometries, pandaGeometries } from './carmodel.js';
+import { buildCabin, cabinStyle } from './cabin.js';
 
 const _c = {};
 const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vz = new THREE.Vector3(0, 0, 1);
@@ -78,6 +79,15 @@ export class Player {
     this.gauge.tex.colorSpace = THREE.SRGBColorSpace; this.gauge.tex.anisotropy = 8;
     const gaugeMat = new THREE.MeshBasicMaterial({ map: this.gauge.tex, fog: false });
     scene.add(this.group);
+    // spejlene tegnes i smaa billeder; infotainment-skaermen viser minikortet
+    const mkRT = (w, h) => new THREE.WebGLRenderTarget(w, h);
+    this.mirrorRT = [mkRT(512, 136), mkRT(224, 128), mkRT(224, 128)];
+    this.mirCam = new THREE.PerspectiveCamera(15, 2, 0.1, 600);
+    this.mirN = 0; this.camUp = new THREE.Vector3(0, 1, 0);
+    this.head = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, auto: 0, fy: 0, fp: 0 };
+    const mini = document.getElementById('minimap');
+    this.screenTex = mini ? new THREE.CanvasTexture(mini) : null;
+    if (this.screenTex) this.screenTex.colorSpace = THREE.SRGBColorSpace;
 
     const fcv = document.createElement('canvas'); fcv.width = fcv.height = 64;
     const fx2 = fcv.getContext('2d'), fg = fx2.createRadialGradient(32, 32, 1, 32, 32, 31);
@@ -204,6 +214,8 @@ export class Player {
         b.position.set(sx * K.bl[0], yy, zz);
         bodyGrp.add(b);
       }
+      const cabin = buildCabin(kind, K, { interior, fpOnly, bodyGrp, swp, swheel, ytI, dark, bodyMat: body.material, backWall, oldMirror: mirror,
+        screen, screenTex: this.screenTex, mirrorTex: this.mirrorRT.map((r) => r.texture) });
       bodyGrp.add(body, detail, lights, interior);
       grp.add(bodyGrp);
       const wheels = [];
@@ -225,7 +237,7 @@ export class Player {
         sp.position.set(fx[0], fx[1], fx[2] + q * 0.35); sp.visible = false; sp.userData.base = q ? 0.38 : 0.6;
         bodyGrp.add(sp); flames.push(sp);
       }
-      this.models[kind] = { grp, bodyGrp, wheels, swheel, lightMat, blMat, flames, drv };
+      this.models[kind] = { grp, bodyGrp, wheels, swheel, lightMat, blMat, flames, drv, ...cabin };
     }
 
     // ---- tohjulede: el-fatbike og el-loebehjul. pivot sidder i baghjulet, saa forhjulet kan loefte sig
@@ -266,12 +278,13 @@ export class Player {
       this.two[kind] = { grp, pivot, lean, wheels, rig, jacket };
     }
     this.group.traverse((o) => { o.renderOrder = 20; });
+    for (const k in this.models) this.models[k].shield.glass.renderOrder = 30;      // ruden tegnes efter regnen udenfor
     this.setVehicle('lambo');
   }
 
   setVehicle(kind) {
     const cxo = this.cx, czo = this.cz;
-    this.vehicle = kind; this.cfg = CFG[kind];
+    this.vehicle = kind; this.cfg = CFG[kind]; this.ui = cabinStyle(kind).gauge;
     this.half = this.cfg.half; this.rad = this.cfg.rad;
     for (const k in this.models) this.models[k].grp.visible = k === kind;
     for (const k in this.two) this.two[k].grp.visible = k === kind;
@@ -309,12 +322,72 @@ export class Player {
 
   /** Oejets placering i verden (foersteperson) og et punkt at kigge paa. */
   eye(out, look) {
-    const e = this.cfg.eye;
-    this.group.updateMatrixWorld(true);
-    out.set(e[0], e[1], e[2]); this.group.localToWorld(out);
-    const a = this.steer * 0.35, drop = this.cfg.car ? 3.4 : 5.2;
-    look.set(e[0] + Math.sin(a) * 20, e[1] - drop, e[2] - Math.cos(a) * 20); this.group.localToWorld(look);
+    const e = this.cfg.eye, H = this.head;
+    // i bilerne sidder hovedet i karrosseriet, saa det vipper med, naar bilen kraenger og dykker
+    const ref = this.model ? this.model.bodyGrp : this.group;
+    ref.updateMatrixWorld(true);
+    const yaw = H.auto + H.fy, drop = this.cfg.car ? 3.4 : 5.2;
+    const turn = Math.min(1, Math.abs(H.fy) / 2);                    // drejer man hovedet helt, flytter det sig til siden
+    const ox = e[0] + H.x + Math.sign(H.fy) * turn * 0.2, oy = e[1] + H.y, oz = e[2] + H.z - turn * 0.06;
+    out.set(ox, oy, oz); ref.localToWorld(out);
+    const p = -Math.atan2(drop, 20) + H.fp;
+    look.set(ox + Math.sin(yaw) * Math.cos(p) * 20, oy + Math.sin(p) * 20, oz - Math.cos(yaw) * Math.cos(p) * 20); ref.localToWorld(look);
+    this.camUp.set(0, 1, 0).transformDirection(ref.matrixWorld);
     return out;
+  }
+
+  /**
+   * Hovedet: skubbes frem ved bremsning, tilbage ved acceleration og ud i sving; kigger ind i svinget og i skred mod koereretningen.
+   * L: { dx, dy, drag, back } fra musen og B-tasten.
+   */
+  updateHead(dt, L) {
+    const H = this.head, K = this.cfg, k = K.car ? 1 : 0.6, sp = Math.abs(this.v);
+    const tz = Math.max(-0.1, Math.min(0.08, (this.acc || 0) * 0.009)) * k;
+    const tx = Math.max(-0.085, Math.min(0.085, -(this.latAcc || 0) * 0.008)) * k;
+    const rough = this.surface === 'road' ? 1 : 4;
+    H.vy += (Math.random() - 0.5) * 0.05 * Math.min(1, sp / 25) * rough;          // smaa rystelser fra vejen
+    for (const [p, v, t] of [['x', 'vx', tx], ['y', 'vy', 0], ['z', 'vz', tz]]) {
+      H[v] += ((t - H[p]) * 70 - H[v] * 12) * dt;
+      H[p] += H[v] * dt;
+    }
+    const want = Math.max(-0.4, Math.min(0.4, (this.yawRate || 0) * 0.25 + this.steer * 0.2 - (this.drift || 0) * 0.7));
+    H.auto += (want - H.auto) * Math.min(1, dt * 3.5);
+    if (L.back) { H.fy += (2.6 - H.fy) * Math.min(1, dt * 9); H.fp += (0.05 - H.fp) * Math.min(1, dt * 9); }
+    else if (L.drag) { H.fy = Math.max(-2.8, Math.min(2.8, H.fy + L.dx * 0.006)); H.fp = Math.max(-0.7, Math.min(0.6, H.fp - L.dy * 0.005)); }
+    else { H.fy += -H.fy * Math.min(1, dt * 4); H.fp += -H.fp * Math.min(1, dt * 4); }
+  }
+
+  /** Tegner ét spejl pr. billede (bakspejlet hvert andet), saa det ikke koster meget. */
+  renderMirrors(renderer, scene) {
+    const M = this.model;
+    if (!M || !this.fp) return;
+    this.mirN = (this.mirN + 1) % 4;
+    const mm = M.mirrors[[0, 1, 0, 2][this.mirN]], cam = this.mirCam;
+    M.bodyGrp.updateMatrixWorld(true);
+    cam.position.set(mm.pos[0], mm.pos[1], mm.pos[2]); M.bodyGrp.localToWorld(cam.position);
+    _va.set(mm.tgt[0], mm.tgt[1], mm.tgt[2]); M.bodyGrp.localToWorld(_va);
+    cam.up.set(0, 1, 0).transformDirection(M.bodyGrp.matrixWorld);
+    cam.lookAt(_va);
+    if (cam.fov !== mm.fov || cam.aspect !== mm.aspect) { cam.fov = mm.fov; cam.aspect = mm.aspect; cam.updateProjectionMatrix(); }
+    // i spejlet ses bilen udefra
+    const D = M.drv;
+    D.body.visible = true; D.fpOnly.visible = false;
+    for (const m of M.mirrors) m.surf.visible = false;
+    const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.mirrorRT[mm.rt]);
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = au;
+    for (const m of M.mirrors) m.surf.visible = true;
+    D.body.visible = false; D.fpOnly.visible = true;
+  }
+
+  /** Regn og sne paa forruden, viskerne og viskerarmen paa ratstammen. */
+  updateGlass(dt, w) {
+    const M = this.model;
+    if (!M) return;
+    M.shield.update(dt, w, Math.abs(this.v));
+    M.stalks.wipe.rotation.z = M.shield.run ? -0.22 : 0;
   }
 
   /** Blinklys: -1 venstre, 1 hoejre, 0 fra. Samme retning igen slaar fra. */
@@ -333,26 +406,69 @@ export class Player {
 
   /** Tegner omdrejningsmaaler og speedometer til instrumentbraettet. */
   drawGauges() {
-    const { x, tex } = this.gauge, K = this.cfg, W = 512, Hh = 192;
+    const { x, tex } = this.gauge, K = this.cfg, W = 512, Hh = 192, ui = this.ui;
+    if (this.screenTex && this.fp) this.screenTex.needsUpdate = true;
     x.fillStyle = '#050607'; x.fillRect(0, 0, W, Hh);
-    const kmh = Math.abs(this.v) * 3.6;
-    const dial = (cx, val, max, step, label, red) => {
-      const cy = 104, R = 82, a0 = Math.PI * 0.8, a1 = Math.PI * 2.2;
-      x.lineWidth = 5; x.strokeStyle = '#2b3138'; x.beginPath(); x.arc(cx, cy, R, a0, a1); x.stroke();
+    const kmh = Math.abs(this.v) * 3.6, gearTxt = this.gear === 'R' ? 'R' : K.ev ? 'D' : String(this.gearNo || 1);
+    const dial = (cx, val, max, step, label, red, o = {}) => {
+      const cy = o.cy || 104, R = o.R || 82, a0 = Math.PI * 0.8, a1 = Math.PI * 2.2, ink = o.ink || '#e9edf2';
+      if (o.face) { x.fillStyle = o.face; x.beginPath(); x.arc(cx, cy, R + 4, 0, 6.3); x.fill(); }
+      x.lineWidth = 5; x.strokeStyle = o.ring || '#2b3138'; x.beginPath(); x.arc(cx, cy, R, a0, a1); x.stroke();
       if (red) { x.strokeStyle = '#d0142c'; x.beginPath(); x.arc(cx, cy, R, a0 + (a1 - a0) * (red / max), a1); x.stroke(); }
-      x.fillStyle = '#e9edf2'; x.font = '600 15px Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = ink; x.font = '600 ' + Math.round(R * 0.18) + 'px Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
       for (let v = 0; v <= max + 0.001; v += step) {
         const a = a0 + (a1 - a0) * (v / max), c = Math.cos(a), s = Math.sin(a);
-        x.strokeStyle = '#e9edf2'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx + c * (R - 9), cy + s * (R - 9)); x.lineTo(cx + c * (R - 1), cy + s * (R - 1)); x.stroke();
-        x.fillText(String(Math.round(v)), cx + c * (R - 24), cy + s * (R - 24));
+        x.strokeStyle = ink; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx + c * (R - 9), cy + s * (R - 9)); x.lineTo(cx + c * (R - 1), cy + s * (R - 1)); x.stroke();
+        if (!o.noNum) x.fillText(String(Math.round(v)), cx + c * (R - R * 0.29), cy + s * (R - R * 0.29));
       }
       const a = a0 + (a1 - a0) * Math.min(1, Math.max(0, val / max));
-      x.strokeStyle = '#ff3b1f'; x.lineWidth = 4; x.lineCap = 'round';
+      x.strokeStyle = o.needle || '#ff3b1f'; x.lineWidth = 4; x.lineCap = 'round';
       x.beginPath(); x.moveTo(cx - Math.cos(a) * 10, cy - Math.sin(a) * 10); x.lineTo(cx + Math.cos(a) * (R - 12), cy + Math.sin(a) * (R - 12)); x.stroke();
       x.fillStyle = '#15181b'; x.beginPath(); x.arc(cx, cy, 9, 0, 6.3); x.fill();
-      x.fillStyle = '#8f9aa6'; x.font = '600 12px Helvetica, Arial'; x.fillText(label, cx, cy + 46);
+      x.fillStyle = '#8f9aa6'; x.font = '600 12px Helvetica, Arial'; x.fillText(label, cx, cy + R * 0.56);
     };
-    if (K.car) {
+    const maxR = Math.ceil(K.red / 1000) + 1;
+    if (ui === 'lambo') {
+      // Aventador: sekskant og en tyk, groen omdrejningsbue med det digitale gear og fart i midten
+      const cx = 256, cy = 100, R = 80, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, f = Math.min(1, this.rpm / (maxR * 1000));
+      x.strokeStyle = '#2a2f24'; x.lineWidth = 3; x.beginPath();
+      for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; x[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * 96, cy + Math.sin(a) * 96); }
+      x.stroke();
+      x.lineWidth = 16; x.strokeStyle = '#1b1f17'; x.beginPath(); x.arc(cx, cy, R, a0, a1); x.stroke();
+      x.strokeStyle = this.rpm > K.red ? '#ff2a1a' : '#9bd40a'; x.beginPath(); x.arc(cx, cy, R, a0, a0 + (a1 - a0) * f); x.stroke();
+      x.strokeStyle = '#d0142c'; x.lineWidth = 4; x.beginPath(); x.arc(cx, cy, R + 12, a0 + (a1 - a0) * (K.red / (maxR * 1000)), a1); x.stroke();
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#fff'; x.font = '700 64px Helvetica, Arial'; x.fillText(gearTxt, cx, cy - 6);
+      x.fillStyle = '#9bd40a'; x.font = '700 26px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), cx, cy + 44);
+      x.fillStyle = '#8f9aa6'; x.font = '600 13px Helvetica, Arial'; x.fillText('STRADA', 70, 40); x.fillText('KM/T', cx, cy + 66);
+      x.fillText(String(Math.round(this.rpm)) + ' o/min', 440, 40);
+    } else if (ui === 'gt3') {
+      // Porsche: stor omdrejningstaeller i midten med digital fart, flankeret af fart og olietemperatur
+      dial(256, this.rpm / 1000, maxR, 1, 'x1000 o/min', K.red / 1000, { R: 88, cy: 100, needle: '#ff6a00', face: '#0d0d0d' });
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#f2c200'; x.font = '700 30px Helvetica, Arial'; x.fillText(gearTxt, 256, 66);
+      x.fillStyle = '#fff'; x.font = '700 24px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), 256, 134);
+      dial(92, kmh, 340, 40, 'km/t', 0, { R: 64, cy: 108, noNum: true, needle: '#f2f2f2' });
+      dial(420, 0.55 + Math.min(0.25, this.rpm / 40000), 1, 0.25, 'olie °C', 0, { R: 64, cy: 108, noNum: true, needle: '#f2f2f2' });
+    } else if (ui === 'tesla') {
+      // Tesla: stort tal, PRND og en effektbjaelke
+      x.textAlign = 'left'; x.textBaseline = 'middle';
+      x.fillStyle = '#f4f4f4'; x.font = '300 92px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), 40, 90);
+      x.fillStyle = '#8f9aa6'; x.font = '600 16px Helvetica, Arial'; x.fillText('km/t', 44, 150);
+      ['P', 'R', 'N', 'D'].forEach((g, i) => {
+        const on = (g === 'R' && this.gear === 'R') || (g === 'D' && this.gear !== 'R');
+        x.fillStyle = on ? '#fff' : '#4a5058'; x.font = '700 30px Helvetica, Arial'; x.fillText(g, 300 + i * 46, 70);
+      });
+      const pw = Math.max(-1, Math.min(1, (this.acc || 0) / 15));
+      x.fillStyle = '#20252b'; x.fillRect(300, 120, 180, 10);
+      x.fillStyle = pw >= 0 ? '#e9edf2' : '#3ccf6e'; x.fillRect(pw >= 0 ? 340 : 340 + pw * 40, 120, Math.abs(pw) * (pw >= 0 ? 140 : 40), 10);
+    } else if (ui === 'panda') {
+      // Panda: enkle visere med ravgule tal
+      dial(150, kmh, 180, 20, 'km/t', 0, { R: 84, ink: '#ffb347', needle: '#ff8a00' });
+      dial(380, this.rpm / 1000, 7, 1, 'x1000 o/min', K.red / 1000, { R: 66, cy: 108, ink: '#ffb347', needle: '#ff8a00' });
+      x.textAlign = 'center'; x.fillStyle = '#ffb347'; x.font = '700 18px Helvetica, Arial'; x.fillText(gearTxt, 266, 150);
+    } else if (K.car) {
+      if (ui === 'm4') [['#5aa0ff', 0], ['#1b2f7a', 1], ['#d01818', 2]].forEach(([c, i]) => { x.fillStyle = c; x.fillRect(244 + i * 9, 8, 7, 18); });
       const maxR = Math.ceil(K.red / 1000) + 1;
       if (K.ev) dial(104, Math.min(100, Math.abs(this.acc || 0) * (this.throttle ? 100 / 17 : 0)), 100, 20, '% effekt');
       else dial(104, this.rpm / 1000, maxR, 1, 'x1000 o/min', K.red / 1000);
@@ -395,9 +511,12 @@ export class Player {
     const sand = !onRoad && !!world.inSand && world.inSand(this.cx, this.cz);
     this.surface = onRoad ? 'road' : sand ? 'sand' : 'grass';
     this.seg = seg && world._over < 6 ? seg : null;
+    // paa togskinnerne koerer man ekstra hurtigt: dobbelt saa meget kraft og meget mindre luftmodstand
+    this.onRail = !!(seg && seg.rail && world._over < 0.6);
+    const rb = this.onRail ? 2.5 : 1;
 
     let F = 0;
-    if (throttle > 0) F = throttle * Math.min(K.fmax, K.power / Math.max(av, 1));
+    if (throttle > 0) F = throttle * Math.min(K.fmax * rb, (K.power * rb) / Math.max(av, 1));
     if (!onRoad && F > K.mass * K.gripOff * 0.85) F = K.mass * K.gripOff * 0.85;
     const trc = this.trac || this.wet;                             // greb ligeud (traek og bremse); i sne bedre end grebet i sving
     const slip = onRoad && trc < 1 && F > K.mass * K.grip * trc * 0.9;     // hjulspin paa vaad eller glat vej
@@ -411,7 +530,7 @@ export class Player {
       if (want > lim) { tcSpin = Math.min(1, (want / lim - 1) * 1.4 + 0.25); F = Math.min(F, lim * 0.88); }
     }
     this.tcSpin = tcSpin;
-    const drag = K.drag * v * av;
+    const drag = K.drag * v * av * (this.onRail ? 0.35 : 1);
     const roll = (onRoad ? K.roll : sand ? K.rollOff * 4.5 : K.rollOff) * Math.sign(v) * Math.min(1, av * 2);
     let a = (F - drag - roll) / K.mass;
     if (!throttle && av > 0.05) a -= Math.sign(v) * 0.35;          // motorbremse
@@ -475,6 +594,7 @@ export class Player {
 
     // karrosseri og hjul
     const latAcc = this.v * yaw;
+    this.latAcc = latAcc; this.yawRate = yaw;
     this.pitch += (-(this.acc || 0) * 0.006 - this.pitch) * Math.min(1, dt * 6);
     this.roll += (latAcc * 0.007 - this.roll) * Math.min(1, dt * 6);
     const shake = onRoad ? 0 : Math.sin(performance.now() * 0.03) * 0.006 * Math.min(1, sp / 5);
@@ -544,6 +664,7 @@ export class Player {
       if (this.prevThr > 0.5 && this.throttle < 0.1 && this.rpm > 4500) this.flameT = 0.9;
       if (this.gearNo > this.prevGear && this.throttle > 0.8) this.flameT = Math.max(this.flameT, 0.22);
       if (this.burnout) this.flameT = Math.max(this.flameT, 0.15);
+      if (this.onRail && this.throttle > 0.5) this.flameT = Math.max(this.flameT, 0.12);     // flammer under skinne-turbo
     }
     this.prevThr = this.throttle; this.prevGear = this.gearNo || 1;
     if (this.flameT > 0) this.flameT -= dt;
@@ -563,6 +684,8 @@ export class Player {
     if (this.model) {
       this.model.blMat[0].color.set(this.blinkOn && this.blink < 0 ? '#ffae00' : '#4a2c00');
       this.model.blMat[1].color.set(this.blinkOn && this.blink > 0 ? '#ffae00' : '#4a2c00');
+      const bs = this.model.stalks.blink;                 // blinkarmen: ned for venstre, op for hoejre
+      bs.rotation.z += (-this.blink * 0.22 - bs.rotation.z) * Math.min(1, dt * 18);
     }
 
     // omdrejninger og gear (kun til lyd og instrument)

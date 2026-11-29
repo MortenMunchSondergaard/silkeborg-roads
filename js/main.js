@@ -335,7 +335,13 @@ async function boot() {
     const near = world.nearestRoad(player.cx, player.cz);
     hud.message('Du er sendt til ' + ((near && near.name) || 'det valgte sted'), 2.5);
   });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  // frit kig i foersteperson: hold museknappen nede og traek. Slipper man, glider blikket tilbage
+  const lookIn = { dx: 0, dy: 0, drag: false, back: false };
+  renderer.domElement.addEventListener('pointerdown', (e) => { if (camMode === 0 && started && !paused) { lookIn.drag = true; e.preventDefault(); } });
+  addEventListener('pointerup', () => { lookIn.drag = false; });
+  addEventListener('pointermove', (e) => { if (lookIn.drag) { lookIn.dx += e.movementX; lookIn.dy += e.movementY; } });
+  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; lookIn.drag = false; });
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -368,7 +374,7 @@ async function boot() {
   // ---------------------------------------------------------------- loekke
   status.textContent = '';
   document.getElementById('intro').classList.add('ready');
-  let terT = 0, lastBlink = false, lapText = '';
+  let terT = 0, lastBlink = false, lastRail = false, lapText = '';
   let last = performance.now(), slow = 0, info = null, lblT = 0, crashT = 0;
   const look = new THREE.Vector3();
 
@@ -459,6 +465,12 @@ async function boot() {
     sound.horn(started && !!keys.KeyH);
     if (player.blinkOn !== lastBlink) { lastBlink = player.blinkOn; if (player.blink) sound.tick(player.blinkOn); }
 
+    // skinne-turbo: besked og bredere synsvinkel, saa farten kan maerkes
+    if (player.onRail !== lastRail) { lastRail = player.onRail; if (lastRail && started) hud.message('🚄 Skinne-turbo!', 1.5); }
+    const fovTo = (base) => {
+      const want = base + (player.onRail ? 12 : 0);
+      if (Math.abs(camera.fov - want) > 0.05) { camera.fov += (want - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+    };
     // kamera
     let dh = player.h - camH;
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
@@ -468,11 +480,17 @@ async function boot() {
     camera.up.set(0, 1, 0);
     if (camMode === 0) {
       // foersteperson: oejet sidder i foerersaedet / paa cyklen og kigger lidt ind i svinget
+      lookIn.back = !!keys.KeyB;
+      player.updateHead(dt, lookIn);
+      lookIn.dx = lookIn.dy = 0;
       player.eye(camera.position, look);
+      camera.up.copy(player.camUp);
       player.drawGauges();
-      if (camera.fov !== 70) { camera.fov = 70; camera.near = 0.1; camera.updateProjectionMatrix(); }      // taet naergraense, saa loftet lige over hovedet ikke skaeres vaek
+      camera.near = 0.1;      // taet naergraense, saa loftet lige over hovedet ikke skaeres vaek
+      fovTo(70);
     } else {
-      if (camera.fov !== 62) { camera.fov = 62; camera.near = 0.3; camera.updateProjectionMatrix(); }
+      camera.near = 0.3;
+      fovTo(62);
       if (camMode === 1) {
         const bike = !player.cfg.car, dist = (bike ? 5 : 8.2) + sp * 0.05;
         const px = player.cx - Math.sin(camH) * dist, pz = player.cz + Math.cos(camH) * dist;
@@ -486,6 +504,7 @@ async function boot() {
     }
     camera.lookAt(look);
     weather.update(dt, camera.position, camMode === 0);
+    if (camMode === 0) { player.updateGlass(dt, weather.cfg); player.renderMirrors(renderer, scene); }
 
     sun.position.set(player.cx - 110, player.y + 190, player.cz + 85);
     sun.target.position.set(player.cx, player.y, player.cz);

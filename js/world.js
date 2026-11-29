@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { C, MB, mulberry, clean, makePath, pathAt, offsetPts, subPts, pointInPoly, mergeColored, SNOW, snowUp, snowAll } from './geo.js';
 import { signalStates } from './graph.js';
 import { buildTrack } from './track.js';
+import { SCHOOL, schoolRoof, schoolYard } from './school.js';
+import { ROOF_COLORS, roofTone, wallTone, SPECIAL, HEDGE } from './christiansvej.js';
 
 const COL = { road: '#3e4044', minor: '#5a5c60', paved: '#b7a88f', side: '#9d9d9a', mark: '#eeeeea', rail: '#6b6259', steel: '#26262a' };
 const WALLS = ['#b5533c', '#a84f3b', '#c9a36a', '#d6b77f', '#e8e0d0', '#ded3bd', '#a8a29a', '#8f4a3a', '#cdbfae', '#b9674a', '#e4d9c6'];
@@ -66,9 +68,9 @@ export function buildWorld(map, g, scene, terrain) {
   // ------------------------------------------------------------ vej-opslag (gitter)
   const CELL = 25, grid = new Map();
   const key = (cx, cz) => (cx + 2048) * 4096 + (cz + 2048);
-  function addSegs(pts, hw, edge, name, kind) {
+  function addSegs(pts, hw, edge, name, kind, rail = false) {
     for (let i = 0; i + 3 < pts.length; i += 2) {
-      const s = { x1: pts[i], z1: pts[i + 1], x2: pts[i + 2], z2: pts[i + 3], hw, edge, name, kind };
+      const s = { x1: pts[i], z1: pts[i + 1], x2: pts[i + 2], z2: pts[i + 3], hw, edge, name, kind, rail };
       const pad = hw + 3;
       const cx0 = Math.floor((Math.min(s.x1, s.x2) - pad) / CELL), cx1 = Math.floor((Math.max(s.x1, s.x2) + pad) / CELL);
       const cz0 = Math.floor((Math.min(s.z1, s.z2) - pad) / CELL), cz1 = Math.floor((Math.max(s.z1, s.z2) + pad) / CELL);
@@ -83,7 +85,7 @@ export function buildWorld(map, g, scene, terrain) {
   for (const e of g.edges) addSegs(e.pts, e.w / 2, e.i, e.n, 'r');
   for (const m of map.minor) addSegs(m.p, m.w / 2, -1, m.n, 'm');
   for (const p of map.paths) addSegs(p.p, p.w / 2, -1, '', 'p');
-  for (const r of map.rails) addSegs(r, 2.2, -1, '', 'p');
+  for (const r of map.rails) addSegs(r, 2.2, -1, '', 'p', true);      // togskinner: giver turbo
   const raceWays = map.race ? map.race.ways.map((w) => ({ pts: clean(w.p), w: w.w })) : [];
   for (const w of raceWays) addSegs(w.pts, w.w / 2, -1, 'Jyllandsringen', 't');
 
@@ -98,6 +100,11 @@ export function buildWorld(map, g, scene, terrain) {
       const d = Math.hypot(x - s.x1 - dx * t, z - s.z1 - dz * t) - s.hw;
       const pen = s.kind === 'r' || s.kind === 't' ? d : d + 0.3;
       if (pen < bo) { bo = pen; best = s; world._over = d; }
+    }
+    // vendepladserne er ogsaa vej
+    if (best && world.turns) for (const [tx, tz] of world.turns) {
+      const d = Math.hypot(x - tx, z - tz) - 9.5;
+      if (d < world._over) world._over = d;
     }
     return best;
   };
@@ -155,15 +162,32 @@ export function buildWorld(map, g, scene, terrain) {
   scene.add(flatMesh(mbMinor, 5));
 
   const nodeR = (n) => (n.deg >= 3 ? n.maxW / 2 : n.minW / 2);
+  // vendepladser med graesoe for enden af Christiansvejs blinde veje, som paa satellitbilledet
+  const turns = [];
+  for (const n of g.nodes) {
+    if (n.deg !== 1 || !n.edges.length) continue;
+    const o = n.edges[0], e = o.e;
+    if (e.n !== 'Christiansvej') continue;
+    const P = e.pts, L = P.length;
+    const [ex, ez, qx, qz] = o.end === 0 ? [P[0], P[1], P[2], P[3]] : [P[L - 2], P[L - 1], P[L - 4], P[L - 3]];
+    const d = Math.hypot(ex - qx, ez - qz) || 1;
+    turns.push([ex + ((ex - qx) / d) * 5, ez + ((ez - qz) / d) * 5]);
+  }
   const mbSide = new MB(), cSide = C(COL.side);
   for (const e of g.edges) if (!e.br) mbSide.ribbon(e.pts, e.w + 4.2, cSide, LIFT - 0.04);
   for (const n of g.nodes) if (n.deg) mbSide.disc(n.x, n.z, nodeR(n) + 2.1, cSide, LIFT - 0.04);
+  for (const [x, z] of turns) mbSide.disc(x, z, 11.5, cSide, LIFT - 0.04, 20);
   scene.add(flatMesh(mbSide, 6));
 
   const mbRoad = new MB(), cRoad = C(COL.road);
   for (const e of g.edges) mbRoad.ribbon(e.pts, e.w, cRoad, LIFT);
   for (const n of g.nodes) if (n.deg) mbRoad.disc(n.x, n.z, nodeR(n) * (n.deg >= 3 ? 1.08 : 1), cRoad, LIFT);
+  for (const [x, z] of turns) mbRoad.disc(x, z, 9.5, cRoad, LIFT, 20);
   scene.add(flatMesh(mbRoad, 7));
+  const mbIsle = new MB(), cIsle = C('#6f9a4a');
+  for (const [x, z] of turns) mbIsle.disc(x, z, 4.2, cIsle, LIFT + 0.03, 16);
+  scene.add(flatMesh(mbIsle, 8));
+  world.turns = turns;
 
   const mbRail = new MB(), cRail = C(COL.rail), cSteel = C(COL.steel);
   for (const pts of railPts) {
@@ -230,7 +254,11 @@ export function buildWorld(map, g, scene, terrain) {
   const segs = [];
   const BC = 16, bgrid = new Map(), built = new Set();
   const bchunks = new Map();
+  let school = null;
+  const cGab = C(SCHOOL.gable), sheds = [];
+  let bIdx = -1;
   for (const b of map.buildings) {
+    bIdx++;
     const p = b.p, n = p.length / 2;
     if (n < 3) continue;
     const ck = Math.floor(p[0] / 400) + ',' + Math.floor(p[1] / 400);
@@ -248,10 +276,15 @@ export function buildWorld(map, g, scene, terrain) {
     const y0 = lo - 0.4, h = b.h, y1 = hi + h, windows = b.a >= 45 && h > 2.8;
     let wc = C(windows ? WALLS[Math.floor(rng() * WALLS.length)] : '#8c8a84');
     let rc = C(b.a > 900 ? '#5c5f63' : ROOFS[Math.floor(rng() * ROOFS.length)]);
+    let campus = false, shed = false;
     // Voel og kvarteret om Soelystskolen: farver sat efter luftfotos (mest moerke tage, en del roede tegltage)
     {
       const dSol = Math.hypot(p[0] - 922, p[1] + 1490), dVoel = Math.hypot(p[0] - map.voel[0], p[1] - map.voel[1]);
-      if (b.a > 5000 && dSol < 230) { wc = C('#c9a45f'); rc = C('#a9552f'); }                       // Soelystskolen: gule mursten, roede tegltage
+      const sS = p[0] * 0.8572 + p[1] * 0.515, tS = -p[0] * 0.515 + p[1] * 0.8572;             // skolens akser (31 grader)
+      campus = b.a < 900 && tS > -1700 && tS < -1655 && sS > -60 && sS < 175;
+      if (campus && b.a < 50 && b.h <= 2.6) { shed = true; sheds.push(p); }                       // aabne cykelskure: tegnes i school.js
+      if (b.a > 5000 && dSol < 230) { wc = C(SCHOOL.wall); rc = C(SCHOOL.gable); school = { p, y1 }; }      // Soelystskolen: lyse facader; tagene bygges i school.js
+      else if (campus) { wc = C(SCHOOL.wall); rc = C(SCHOOL.roof); }                            // skolens mindre bygninger: samme stil
       else if (/Kirke/.test(b.n)) { wc = C('#efece4'); rc = C('#9a4a30'); }                          // hvidkalket kirke med roedt tag
       else if (b.n === 'Voelhallen') { wc = C('#cfc9bd'); rc = C('#3f4246'); }
       else if ((dSol < 650 || dVoel < 1300) && b.a < 900) {
@@ -260,6 +293,9 @@ export function buildWorld(map, g, scene, terrain) {
         if (windows) wc = C(HOUSE_WALLS[Math.floor(rng() * HOUSE_WALLS.length)]);
       }
     }
+    if (ROOF_COLORS[bIdx]) { rc = C(roofTone(ROOF_COLORS[bIdx])); if (windows) wc = C(wallTone(bIdx)); }   // Christiansvej: tag efter satellitbilledet
+    const sp = SPECIAL[bIdx];
+    if (sp) { wc = C(sp.wall); if (sp.roof) rc = C(sp.roof); }
     for (let k = 0; k < n; k++) {
       const i = ord[k], j = ord[(k + 1) % n];
       const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
@@ -270,11 +306,21 @@ export function buildWorld(map, g, scene, terrain) {
       const u0 = windows ? 0 : 0.03, v0 = windows ? 0 : 0.03;
       const sh = 0.86 + 0.14 * Math.abs(nx * 0.6 + nz * 0.8);
       // sokkel fra terraen til gulv, derefter facade med vinduer
-      B.pos.push(ax, y0, az, bx, y0, bz, bx, hi, bz, ax, hi, az, ax, hi, az, bx, hi, bz, bx, y1, bz, ax, y1, az);
-      B.uv.push(0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, u0, v0, u0 + nu, v0, u0 + nu, v0 + nv, u0, v0 + nv);
-      for (let q = 0; q < 8; q++) { const s2 = q < 4 ? sh * 0.8 : sh; B.nor.push(nx, 0, nz); B.col.push(wc[0] * s2, wc[1] * s2, wc[2] * s2); }
-      B.idx.push(B.vc, B.vc + 1, B.vc + 2, B.vc, B.vc + 2, B.vc + 3, B.vc + 4, B.vc + 5, B.vc + 6, B.vc + 4, B.vc + 6, B.vc + 7);
-      B.vc += 8;
+      if (!shed) {
+        B.pos.push(ax, y0, az, bx, y0, bz, bx, hi, bz, ax, hi, az, ax, hi, az, bx, hi, bz, bx, y1, bz, ax, y1, az);
+        B.uv.push(0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, u0, v0, u0 + nu, v0, u0 + nu, v0 + nv, u0, v0 + nv);
+        for (let q = 0; q < 8; q++) { const s2 = q < 4 ? sh * 0.8 : sh; B.nor.push(nx, 0, nz); B.col.push(wc[0] * s2, wc[1] * s2, wc[2] * s2); }
+        B.idx.push(B.vc, B.vc + 1, B.vc + 2, B.vc, B.vc + 2, B.vc + 3, B.vc + 4, B.vc + 5, B.vc + 6, B.vc + 4, B.vc + 6, B.vc + 7);
+        B.vc += 8;
+        if (sp && sp.fascia) {                     // moerk tagkant oeverst paa facaden
+          const fc = C(sp.fascia), ox = nx * 0.04, oz = nz * 0.04, f0 = y1 - 0.38, f1 = y1 + 0.12;
+          B.pos.push(ax + ox, f0, az + oz, bx + ox, f0, bz + oz, bx + ox, f1, bz + oz, ax + ox, f1, az + oz);
+          B.uv.push(0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03);
+          for (let q = 0; q < 4; q++) { B.nor.push(nx, 0, nz); B.col.push(fc[0], fc[1], fc[2]); }
+          B.idx.push(B.vc, B.vc + 1, B.vc + 2, B.vc, B.vc + 2, B.vc + 3);
+          B.vc += 4;
+        }
+      }
       const si = segs.length;
       segs.push(ax, az, bx, bz);
       const cx0 = Math.floor(Math.min(ax, bx) / BC), cx1 = Math.floor(Math.max(ax, bx) / BC);
@@ -294,7 +340,7 @@ export function buildWorld(map, g, scene, terrain) {
     }
 
     // tag: saddeltag/valmtag paa almindelige huse, fladt tag paa store og hoeje bygninger
-    let pitched = !b.f && b.a < 900 && b.a >= 30 && n <= 14 && h < 13;
+    let pitched = !shed && !(sp && sp.flat) && !b.f && b.a < 900 && b.a >= 30 && n <= 14 && h < 13;
     if (pitched) {
       let ax0 = 1, az0 = 0, best = 0;
       for (let k = 0; k < n; k++) {
@@ -310,7 +356,7 @@ export function buildWorld(map, g, scene, terrain) {
       if (wid > len) { const tmp = ax0; ax0 = -az0; az0 = tmp; [s0, s1, t0, t1] = [t0, t1, -s1, -s0]; wid = t1 - t0; len = s1 - s0; }
       if (wid < 3 || b.a < wid * len * 0.55) pitched = false;
       else {
-        const inset = Math.min(wid * 0.3, len * 0.3), tm = (t0 + t1) / 2, ra = s0 + inset, rb = Math.max(ra, s1 - inset);
+        const inset = campus ? 0 : Math.min(wid * 0.3, len * 0.3), tm = (t0 + t1) / 2, ra = s0 + inset, rb = Math.max(ra, s1 - inset);
         const rh = Math.min(4.6, Math.max(1.3, wid * 0.32)), ry = y1 + rh;
         const ridge = (x, z) => { const s = Math.min(rb, Math.max(ra, x * ax0 + z * az0)); return [s * ax0 - tm * az0, s * az0 + tm * ax0]; };
         const tri = (x1, yy1, z1, x2, yy2, z2, x3, yy3, z3) => {
@@ -322,7 +368,8 @@ export function buildWorld(map, g, scene, terrain) {
           if (flip) { nx = -nx; ny = -ny; nz = -nz; }
           const sh = 0.8 + 0.2 * Math.max(0, nx * -0.45 + ny * 0.8 + nz * 0.35);
           B.pos.push(x1, yy1, z1, x2, yy2, z2, x3, yy3, z3);
-          for (let q = 0; q < 3; q++) { B.nor.push(nx, ny, nz); B.col.push(rc[0] * sh, rc[1] * sh, rc[2] * sh); B.uv.push(0.03, 0.03); }
+          const tc = campus && Math.abs(ny) < 0.2 ? cGab : rc;           // gavle i graa plader
+          for (let q = 0; q < 3; q++) { B.nor.push(nx, ny, nz); B.col.push(tc[0] * sh, tc[1] * sh, tc[2] * sh); B.uv.push(0.03, 0.03); }
           if (flip) B.idx.push(B.vc, B.vc + 2, B.vc + 1); else B.idx.push(B.vc, B.vc + 1, B.vc + 2);
           B.vc += 3;
         };
@@ -334,7 +381,7 @@ export function buildWorld(map, g, scene, terrain) {
         }
       }
     }
-    if (!pitched) {
+    if (!pitched && !shed) {
       const contour = ord.map((i) => new THREE.Vector2(p[i * 2], -p[i * 2 + 1]));
       let tris = [];
       try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch (e) { /* springes over */ }
@@ -368,6 +415,58 @@ export function buildWorld(map, g, scene, terrain) {
       a.push(si);
     }
   };
+  // Christiansvej: indkoersel i lys belaegning fra hvert hus ud til vejen
+  {
+    const mbDrive = new MB(), cDrive = C('#bdbdc0'), hedges = [];
+    map.buildings.forEach((b, i) => {
+      if (!ROOF_COLORS[i] || b.a > 450 || b.a < 60) return;
+      const p = b.p, n = p.length / 2;
+      let cx = 0, cz = 0;
+      for (let k = 0; k < n; k++) { cx += p[k * 2]; cz += p[k * 2 + 1]; }
+      cx /= n; cz /= n;
+      const s = world.nearestRoad(cx, cz);
+      if (!s || s.kind === 'p') return;
+      const dx = s.x2 - s.x1, dz = s.z2 - s.z1, L2 = dx * dx + dz * dz || 1e-6;
+      const t = Math.max(0, Math.min(1, ((cx - s.x1) * dx + (cz - s.z1) * dz) / L2)), rx = s.x1 + dx * t, rz = s.z1 + dz * t;
+      // husets naermeste punkt paa vejen
+      let qx = cx, qz = cz, qb = 1e9;
+      for (let k = 0; k < n; k++) {
+        const ax = p[k * 2], az = p[k * 2 + 1], bx = p[((k + 1) % n) * 2], bz = p[((k + 1) % n) * 2 + 1];
+        const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1e-6, u = Math.max(0, Math.min(1, ((rx - ax) * ex + (rz - az) * ez) / l2));
+        const px = ax + ex * u, pz = az + ez * u, d = Math.hypot(px - rx, pz - rz);
+        if (d < qb) { qb = d; qx = px; qz = pz; }
+      }
+      const L = Math.hypot(rx - qx, rz - qz);
+      if (L < 2 || L > 30) return;
+      const ux = (rx - qx) / L, uz = (rz - qz) / L, wx = -uz * 1.6, wz = ux * 1.6, ex = rx - ux * s.hw, ez = rz - uz * s.hw;
+      mbDrive.quad(qx - wx, qz - wz, ex - wx, ez - wz, ex + wx, ez + wz, qx + wx, qz + wz, cDrive, LIFT - 0.08);
+      // boegehaek langs vejen foran grunden, med aabning til indkoerslen
+      if (!HEDGE.has(i)) return;
+      const sl = Math.sqrt(L2), ax = dx / sl, az = dz / sl, side = (cx - rx) * -az + (cz - rz) * ax > 0 ? 1 : -1;
+      const off = s.hw + 2.0, hx = rx + -az * side * off, hz = rz + ax * side * off;
+      let u0 = 1e9, u1 = -1e9;
+      for (let k = 0; k < n; k++) { const u = (p[k * 2] - rx) * ax + (p[k * 2 + 1] - rz) * az; u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+      u0 -= 3; u1 += 3;
+      for (const [a0, a1] of [[u0, -2.4], [2.4, u1]]) {
+        if (a1 - a0 < 1) continue;
+        const len = a1 - a0, mu = (a0 + a1) / 2, mx = hx + ax * mu, mz = hz + az * mu;
+        const gh = new THREE.BoxGeometry(len, 1.5, 0.9);
+        gh.rotateY(-Math.atan2(az, ax)); gh.translate(mx, H(mx, mz) + 0.75, mz);
+        hedges.push([gh, (i % 3) ? '#55702f' : '#5d7834']);
+      }
+    });
+    scene.add(flatMesh(mbDrive, 5));
+    if (hedges.length) {
+      const hm = new THREE.Mesh(mergeColored(hedges), snowUp(new THREE.MeshLambertMaterial({ vertexColors: true })));
+      hm.castShadow = hm.receiveShadow = true; hm.renderOrder = 20;
+      scene.add(hm);
+    }
+  }
+  // Soelystskolen: sadeltage med graa gavle og pladsen mod Gran Allé
+  if (school) {
+    const sr = schoolRoof(school.p, school.y1, bmat);
+    scene.add(sr.mesh, schoolYard(sr.ang, H, addWall, sheds));
+  }
   world.track = buildTrack(map, world, scene, { flatMesh, LIFT, H, addWall });
 
   /** Skubber en cirkel ud af bygningsvaegge. */
