@@ -1,0 +1,14 @@
+# kun det, spillet selv bruger, kommer med
+data/*
+!data/map.json
+!data/height.bin
+dist/
+sounds/src/
+sounds/lab.html
+sounds/lyt.html
+sounds/m4.json
+sounds/packs/stuntrally/su-low-*.wav
+sounds/packs/stuntrally/electric*.wav
+sounds/packs/stuntrally/turbo*.wav
+.DS_Store
+.claude/
