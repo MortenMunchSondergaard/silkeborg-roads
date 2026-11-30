@@ -405,11 +405,12 @@ export class EngineSound {
     }
     for (const k in this.grains) {
       const g = this.grains[k];
-      if (k === S.loops) g.update(rpm, on ? (0.34 + thr * 0.5 + rn * 0.16) * (S.lgain || 1) * (this.crackle > 0 ? S.duck || 1 : 1) : 0, thr, rn);   // motoren daempes lidt, mens det knalder
+      if (k === S.loops) g.update(rpm * (S.pitch || 1), on ? (0.34 + thr * 0.5 + rn * 0.16) * (S.lgain || 1) * (this.crackle > 0 ? S.duck || 1 : 1) : 0, thr, rn, S.lope || 0);   // motoren daempes lidt, mens det knalder
       else g.update(1000, 0, 0, 0);
     }
     this.eng.gain.setTargetAtTime(on && !bike && !sampled ? (S.dyn ? 0.09 + thr * 0.3 + rn * 0.1 : 0.16 + thr * 0.2 + rn * 0.12) * S.gain : 0, t, 0.06);
     this.nbp.frequency.setTargetAtTime(S.turbo ? 3200 + rn * 3500 : 1800 + rn * 1500, t, 0.1);
+    this.nbp.Q.value = S.turboQ || 0.7;                           // hoej Q: turboen fløjter i stedet for at suse
     this.hiss.gain.setTargetAtTime(on && !bike ? thr * rn * (0.05 + S.turbo * 1.2) : 0, t, 0.08);
     this.pbp.frequency.setTargetAtTime(S.popF, t, 0.05);
     this.pbp.Q.value = S.popQ || 0.9;
@@ -460,10 +461,12 @@ export class EngineSound {
     this.screech.gain.setTargetAtTime(on && (!bike || ev) ? Math.max(player.spin || 0, (player.skid || 0) * 0.85) * 0.16 : 0, t, 0.08);      // hjulspin og daek, der ikke kan holde i svinget
     const sp = Math.abs(player.v);
     // elbilen hviner dybere og kraftigere end cyklen, og der kommer vindsus ved hoej fart
-    this.el.o.frequency.setTargetAtTime(ev ? 210 + sp * 26 : 160 + sp * 55, t, 0.05);
-    this.el2.o.frequency.setTargetAtTime(ev ? 420 + sp * 52 : 320 + sp * 110, t, 0.05);
-    this.el.g.gain.setTargetAtTime(on && bike ? (ev ? 0.035 + thr * 0.12 : 0.02 + thr * 0.05) * Math.min(1, sp / 3 + 0.3) : 0, t, 0.08);
-    this.el2.g.gain.setTargetAtTime(on && bike ? thr * (ev ? 0.05 : 0.015) : 0, t, 0.08);
+    // hybrid (AMG ONE): elmotoren hviner hoejt og stiger med farten, kraftigst paa gas og naar den genvinder energi under opbremsning
+    const hy = S.hybrid && !bike ? S.hybrid : 0;
+    this.el.o.frequency.setTargetAtTime(hy ? Math.min(2800, 380 + sp * 38) : ev ? 210 + sp * 26 : 160 + sp * 55, t, 0.05);
+    this.el2.o.frequency.setTargetAtTime(hy ? Math.min(5600, 760 + sp * 76) : ev ? 420 + sp * 52 : 320 + sp * 110, t, 0.05);
+    this.el.g.gain.setTargetAtTime(on && bike ? (ev ? 0.035 + thr * 0.12 : 0.02 + thr * 0.05) * Math.min(1, sp / 3 + 0.3) : on && hy ? hy * (0.012 + thr * 0.03 + (player.braking ? 0.025 : 0)) * Math.min(1, sp / 4) : 0, t, 0.08);
+    this.el2.g.gain.setTargetAtTime(on && bike ? thr * (ev ? 0.05 : 0.015) : on && hy ? hy * thr * 0.012 * Math.min(1, sp / 4) : 0, t, 0.08);
     if (ev) { this.nbp.frequency.setTargetAtTime(900 + sp * 14, t, 0.1); this.hiss.gain.setTargetAtTime(on ? Math.min(0.16, sp * sp * 0.00003) : 0, t, 0.1); }
   }
 }

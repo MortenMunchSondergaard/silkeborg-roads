@@ -30,6 +30,26 @@ const CFG = {
         cab: { yb: 0.9, yt: 1.4, zb: -0.85, zt: -0.42, wb: 0.82, wt: 0.72 }, bl: [0.84, 0.6, -2.39, 0.66, 2.42],
         G: [0, 45, 75, 105, 140, 180, 220, 265, 600], idle: 900, red: 7200,
         snd: { loops: 'v8f', ord: 0.5, scream: 0.03, lp: 3000, gain: 1.15, dyn: 1, popRpm: 2600, popLen: 2.8, popRate: 11, rpmRate: 300, bigP: 0.22, backfire: 2.2, popF: 210, popQ: 2.2, lgain: 0.82, duck: 0.6, popGain: 3.6, crack: 0.5, thump: 1.1, shift: 0.7, bov: 0.08, turbo: 0.06 } },
+  // Mercedes-AMG C63 S (W205): 4,0 liter biturbo-V8 med 700 Nm, baghjulstraek og ni gear. Tung, brutal og glad for at skride ud
+  c63: { name: 'Mercedes-AMG C63 S', car: true, hs: 1.3, color: '#646a72', L: 2.84, rear: 1.42, mass: 1800, power: 380000, fmax: 13000, drag: 0.7, roll: 240, rollOff: 1500,
+         brake: 15, brakeOff: 5.4, tcGrip: 0.66, grip: 9.2, gripOff: 4.4, maxSteer: 0.6, rev: 5500, revMax: 12, offMax: 28, half: 1.38, rad: 0.95,
+         circles: [2.95, 0.2, -0.55], crad: 0.95, wheelR: 0.34, track: 0.82, wb: 1.42, wheelW: 0.29,
+         eye: [-0.37, 1.22, 0.24], hood: [0.89, 0.79, -2.4, 1.86], dash: [0.92, -0.78], sw: [0.87, -0.28], vmaxDial: 320,
+         cab: { yb: 0.9, yt: 1.42, zb: -0.85, zt: -0.4, wb: 0.82, wt: 0.72 }, bl: [0.84, 0.6, -2.39, 0.66, 2.42],
+         G: [0, 42, 70, 98, 128, 160, 195, 230, 265, 600], idle: 800, red: 7000,
+         // dybere end M4'en og med den hakkende AMG-tomgang (lyden pulserer én gang pr. arbejdscyklus); knaldene er tunge drøn frem for knitren
+         snd: { loops: 'v8f', lope: 0.55, pitch: 0.93, ord: 0.5, scream: 0.02, lp: 2200, gain: 1.2, dyn: 1, popRpm: 2300, popLen: 1.6, popRate: 7, bigP: 0.45, backfire: 2.8, popF: 130, popQ: 1.6, lgain: 0.95, duck: 0.75, popGain: 3.0, crack: 0.25, thump: 1.9, shift: 1.0, bov: 0.03, turbo: 0.035 } },
+  // Mercedes-AMG ONE: F1-motor (1,6 V6 turbo + elmotorer), 1.063 hk, aktiv aerodynamik. Spillets hurtigste bil, både ligeud og i sving
+  one: { name: 'Mercedes-AMG ONE', car: true, hs: 1.3, color: '#b9bec4', L: 2.72, rear: 1.36, mass: 1695, susp: 0.2, power: 1500000, fmax: 44000, drag: 0.55, roll: 240, rollOff: 1500,
+         brake: 31, brakeOff: 6.5, tcGrip: 0.97, grip: 24, aero: 0.45, gripOff: 4.8, maxSteer: 0.62, steerRate: 2.0, rev: 7000, revMax: 14, offMax: 28, half: 1.42, rad: 0.98,
+         circles: [2.9, 0.2, -0.6], crad: 0.98, wheelR: 0.36, track: 0.87, wb: 1.36, wheelW: 0.33,
+         eye: [-0.38, 1.0, 0.2], hood: [0.6, 0.42, -2.4, 1.98], dash: [0.74, -0.84], sw: [0.69, -0.4], vmaxDial: 520,
+         cab: { yb: 0.64, yt: 1.1, zb: -1.25, zt: -0.5, wb: 0.8, wt: 0.62 }, bl: [0.9, 0.36, -2.36, 0.52, 2.46], flames: [[0, 0.62, 2.5]],
+         G: [0, 95, 150, 210, 280, 360, 440, 600], idle: 2000, red: 11000,
+         // F1-V6 med hybrid: optagelsen af en sekscylinder (samme antal taendinger pr. omdrejning) koeres helt op til 11.000 o/min,
+         // saa den skrigende tone passer. Over den ligger elmotorens hvin (MGU-K), en skarpt fløjtende turbo og hurtige 'brap' ved gearskift
+         snd: { loops: 'b-i6r', loopN: 8, pitch: 1, lgain: 1.1, ord: 0.5, scream: 0.25, lp: 4200, gain: 1, popRpm: 6500, popLen: 0.45, popRate: 14, popF: 700, popGain: 0.45, crack: 0.2,
+                turbo: 0.2, turboQ: 7, bov: 0.06, shift: 0.55, hybrid: 1 } },
   // banebil til gaden: let, enormt vejgreb og bremser, sekscylindret boxermotor der drejer 9.000 o/min
   gt3: { name: 'Porsche 911 GT3 RS', car: true, hs: 1.3, color: '#f2c200', L: 2.46, rear: 1.23, mass: 1450, power: 520000, fmax: 21000, drag: 0.6, roll: 240, rollOff: 1500,
          brake: 27, brakeOff: 6.5, tcGrip: 0.95, grip: 21, aero: 0.3, gripOff: 4.6, maxSteer: 0.6, steerRate: 1.8, rev: 5500, revMax: 12, offMax: 28, half: 1.38, rad: 0.95,
@@ -60,7 +80,7 @@ const CFG = {
           grip: 6.0, gripOff: 4.0, maxSteer: 0.55, rev: 120, revMax: 1.5, offMax: 9, half: 0.45, rad: 0.55, circles: [1.15, 0.1], crad: 0.45, wheelR: 0.37,
           eye: [0, 1.64, 0.3], G: [0, 600], idle: 1000, red: 1000 },
 };
-export const VEHICLES = ['lambo', 'm4', 'gt3', 'roadster', 'panda', 'bike', 'scooter'];
+export const VEHICLES = ['lambo', 'm4', 'c63', 'gt3', 'roadster', 'one', 'panda', 'bike', 'scooter'];
 
 /** Spillerens koeretoej (bil eller el-fatbike). (x, z) er bagakslen; h er retning (0 = nord, med uret). */
 export class Player {
@@ -100,7 +120,7 @@ export class Player {
     const wm = new THREE.MeshLambertMaterial({ color: '#151515' });
     const rimMat = new THREE.MeshLambertMaterial({ color: '#b9bcc2' });
     this.models = {};
-    for (const kind of ['lambo', 'm4', 'gt3', 'roadster', 'panda']) {
+    for (const kind of ['lambo', 'm4', 'c63', 'gt3', 'roadster', 'one', 'panda']) {
       const K = CFG[kind], geo = kind === 'panda' ? pandaGeometries() : sportsGeometries(kind);
       const grp = new THREE.Group(), bodyGrp = new THREE.Group();
       const body = new THREE.Mesh(geo.body, new THREE.MeshLambertMaterial({ color: K.color }));
@@ -482,6 +502,30 @@ export class Player {
       x.fillStyle = '#fff'; x.font = '700 24px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), 256, 134);
       dial(92, kmh, 340, 40, 'km/t', 0, { R: 64, cy: 108, noNum: true, needle: '#f2f2f2' });
       dial(420, 0.55 + Math.min(0.25, this.rpm / 40000), 1, 0.25, 'olie °C', 0, { R: 64, cy: 108, noNum: true, needle: '#f2f2f2' });
+    } else if (ui === 'amg') {
+      // AMG: to runde visere med roede visere og roed ring, gear i en roed boks og koereprogram i midten
+      dial(110, this.rpm / 1000, maxR, 1, 'x1000 o/min', K.red / 1000, { R: 84, needle: '#e0102a', ring: '#3a1418', face: '#0a0a0b' });
+      dial(402, kmh, K.vmaxDial, 40, 'km/t', 0, { R: 84, needle: '#e0102a', ring: '#3a1418', face: '#0a0a0b' });
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#c8102e'; x.fillRect(226, 46, 60, 60);
+      x.fillStyle = '#fff'; x.font = '700 44px Helvetica, Arial'; x.fillText(gearTxt, 256, 78);
+      x.font = '700 26px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), 256, 132);
+      x.fillStyle = '#c8102e'; x.font = '700 13px Helvetica, Arial'; x.fillText('S+', 256, 160);
+      x.fillStyle = '#8f9aa6'; x.font = 'italic 700 13px Helvetica, Arial'; x.fillText('AMG', 256, 22);
+    } else if (ui === 'one') {
+      // AMG ONE: F1-rat med skiftelys hen over toppen, stort gear i midten, fart og batteri (ERS)
+      const n = 15, f = Math.min(1, Math.max(0, (this.rpm - K.idle) / (K.red - K.idle)));
+      for (let i = 0; i < n; i++) {
+        const lit = f * n > i + 0.3, col = i < 5 ? '#19e05a' : i < 10 ? '#ff2a1a' : '#2f6bff';
+        x.fillStyle = lit ? (f > 0.97 && Math.floor(performance.now() / 80) % 2 ? '#2f6bff' : col) : '#16191c';
+        x.beginPath(); x.arc(256 - 154 + i * 22, 52, 8, 0, 6.3); x.fill();
+      }
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#fff'; x.font = '700 64px Helvetica, Arial'; x.fillText(gearTxt, 396, 106);
+      x.fillStyle = '#00d2be'; x.font = '700 40px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), 116, 104);
+      x.fillStyle = '#8f9aa6'; x.font = '600 13px Helvetica, Arial'; x.fillText('KM/T', 116, 134); x.fillText('ERS', 186, 74);
+            const ers = 0.4 + 0.6 * (1 - this.throttle * 0.5);
+      x.fillStyle = '#20252b'; x.fillRect(206, 69, 120, 9); x.fillStyle = '#00d2be'; x.fillRect(206, 69, 120 * ers, 9);
     } else if (ui === 'tesla') {
       // Tesla: stort tal, PRND og en effektbjaelke
       x.textAlign = 'left'; x.textBaseline = 'middle';
@@ -671,8 +715,10 @@ export class Player {
     // karrosseri og hjul
     const latAcc = this.v * yaw;
     this.latAcc = latAcc; this.yawRate = yaw;
-    this.pitch += (-(this.acc || 0) * 0.006 - this.pitch) * Math.min(1, dt * 6);
-    this.roll += (latAcc * 0.007 - this.roll) * Math.min(1, dt * 6);
+    // affjedring: susp < 1 er stivere (mindre kraengning og nik), og stive biler falder hurtigere til ro
+    const susp = K.susp || 1, sRate = Math.min(1, dt * 6 / Math.sqrt(susp));
+    this.pitch += (-(this.acc || 0) * 0.006 * susp - this.pitch) * sRate;
+    this.roll += (latAcc * 0.007 * susp - this.roll) * sRate;
     const shake = onRoad ? 0 : Math.sin(performance.now() * 0.03) * 0.006 * Math.min(1, sp / 5);
     if (bike) {
       // stejl: hold Shift nede under fremdrift, saa loefter forhjulet sig

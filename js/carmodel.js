@@ -229,6 +229,69 @@ export function sportsGeometries(type) {
     const lights = mergeColored([[new THREE.BoxGeometry(1.8, 0.05, 0.05).translate(0, 0.66, 2.36), '#ffffff']]);
     return { body, detail, lights };
   }
+  if (type === 'c63') {
+    // C63 S sedan: lang motorhjelm med power domes, Panamericana-grill med lodrette sølvribber og stjerne, fire firkantede udstødningsrør
+    const B = (w, h, l, x, y, z) => new THREE.BoxGeometry(w, h, l).translate(x, y, z);
+    const body = mergeColored([
+      [wedge(1.86, 0.62, 4.75, 0.48).translate(0, 0.6, 0), '#ffffff'],
+      [B(0.2, 0.3, 1.3, -0.9, 0.62, -1.4), '#ffffff'], [B(0.2, 0.3, 1.3, 0.9, 0.62, -1.4), '#ffffff'],           // brede forskaerme
+      [B(0.18, 0.3, 1.2, -0.9, 0.64, 1.35), '#ffffff'], [B(0.18, 0.3, 1.2, 0.9, 0.64, 1.35), '#ffffff'],         // bagskaerme
+      [B(0.26, 0.05, 1.2, -0.3, 0.93, -1.5), '#ffffff'], [B(0.26, 0.05, 1.2, 0.3, 0.93, -1.5), '#ffffff'],       // power domes
+      [new THREE.BoxGeometry(1.5, 0.06, 0.95).rotateX(0.06).translate(0, 0.93, 1.85), '#ffffff'],               // bagagerum
+      [B(1.4, 0.03, 0.12, 0, 0.98, 2.28), '#ffffff'],                                                            // lille spoilerkant
+    ]);
+    const detail = mergeColored([
+      [taper(new THREE.BoxGeometry(1.64, 0.52, 2.55), 0.86, 0.6).translate(0, 1.16, 0.3), '#1b242e'],
+      [B(1.42, 0.06, 1.55, 0, 1.43, 0.32), '#0e0f11'],
+      [B(0.72, 0.34, 0.06, 0, 0.6, -2.38), '#0b0b0c'],                                                           // grill
+      ...[-0.27, -0.18, -0.09, 0, 0.09, 0.18, 0.27].map((x) => [B(0.025, 0.3, 0.04, x, 0.6, -2.4), '#c4c8ce']),    // Panamericana-ribber
+      [cyl(0.075, 0.03).translate(0, 0.64, -2.43), '#d9dde2'],                                                    // stjernen
+      [B(1.84, 0.16, 0.1, 0, 0.32, -2.37), '#141416'], [B(1.7, 0.04, 0.3, 0, 0.22, -2.35), '#101012'],            // kofanger og splitter
+      [B(0.3, 0.18, 0.06, -0.62, 0.38, -2.39), '#0b0b0c'], [B(0.3, 0.18, 0.06, 0.62, 0.38, -2.39), '#0b0b0c'],    // luftindtag
+      [new THREE.BoxGeometry(0.46, 0.09, 0.06).rotateZ(0.12).translate(-0.64, 0.74, -2.35), '#fff8d8'],
+      [new THREE.BoxGeometry(0.46, 0.09, 0.06).rotateZ(-0.12).translate(0.64, 0.74, -2.35), '#fff8d8'],
+      [B(1.84, 0.24, 0.1, 0, 0.38, 2.38), '#141416'],                                                             // diffuser
+      [B(0.16, 0.08, 0.14, -0.66, 0.3, 2.42), '#7a7e84'], [B(0.16, 0.08, 0.14, -0.46, 0.3, 2.42), '#7a7e84'],      // fire firkantede rør
+      [B(0.16, 0.08, 0.14, 0.66, 0.3, 2.42), '#7a7e84'], [B(0.16, 0.08, 0.14, 0.46, 0.3, 2.42), '#7a7e84'],
+      [B(0.05, 0.04, 0.8, -0.93, 0.5, 0), '#c4c8ce'], [B(0.05, 0.04, 0.8, 0.93, 0.5, 0), '#c4c8ce'],             // sølvliste paa siden
+    ]);
+    const lights = mergeColored([
+      [B(0.48, 0.12, 0.06, -0.64, 0.8, 2.36), '#ffffff'],
+      [B(0.48, 0.12, 0.06, 0.64, 0.8, 2.36), '#ffffff'],
+    ]);
+    return { body, detail, lights };
+  }
+  if (type === 'one') {
+    // AMG ONE: lav hyperbil med smal cockpitkuppel, luftindtag på taget, hajfinne, gællelameller over forhjulene og en stor dobbelt bagvinge
+    const B = (w, h, l, x, y, z) => new THREE.BoxGeometry(w, h, l).translate(x, y, z);
+    const body = mergeColored([
+      [wedge(2.0, 0.44, 4.76, 0.18).translate(0, 0.42, 0), '#ffffff'],
+      [B(0.3, 0.16, 1.2, -0.84, 0.5, -1.5), '#ffffff'], [B(0.3, 0.16, 1.2, 0.84, 0.5, -1.5), '#ffffff'],         // forskaerme
+      [B(0.3, 0.3, 1.5, -0.85, 0.7, 1.35), '#ffffff'], [B(0.3, 0.3, 1.5, 0.85, 0.7, 1.35), '#ffffff'],              // bagskaerme
+      [new THREE.BoxGeometry(1.1, 0.1, 1.7).rotateX(-0.12).translate(0, 0.86, 1.4), '#ffffff'],                    // motorklap
+      [B(0.32, 0.22, 0.85, 0, 1.24, 0.42), '#ffffff'],                                                               // luftindtag paa taget
+      [new THREE.BoxGeometry(0.04, 0.32, 1.6).rotateX(-0.12).translate(0, 1.05, 1.45), '#ffffff'],                  // hajfinne
+    ]);
+    const detail = mergeColored([
+      [taper(new THREE.BoxGeometry(1.36, 0.44, 2.3), 0.78, 0.5).translate(0, 0.86, -0.1), '#141b22'],
+      [B(0.24, 0.14, 0.04, 0, 1.24, 0.0), '#050506'],                                                               // aabningen i taget
+      [B(2.04, 0.04, 0.42, 0, 0.18, -2.3), '#0d0e10'],                                                              // splitter
+      [B(1.1, 0.14, 0.05, 0, 0.36, -2.36), '#0b0b0c'],                                                              // frontindtag
+      ...[-1, 1].flatMap((sx) => [0, 1, 2, 3].map((i) => [B(0.26, 0.02, 0.06, sx * 0.84, 0.59, -1.8 + i * 0.16), '#0b0b0c'])),  // lameller over forhjulene
+      [new THREE.BoxGeometry(0.42, 0.04, 0.05).rotateY(0.3).translate(-0.7, 0.5, -2.24), '#eaf6ff'],
+      [new THREE.BoxGeometry(0.42, 0.04, 0.05).rotateY(-0.3).translate(0.7, 0.5, -2.24), '#eaf6ff'],
+      [B(1.96, 0.05, 0.46, 0, 1.3, 2.2), '#0e0f11'], [B(1.9, 0.04, 0.26, 0, 1.4, 2.36), '#0e0f11'],                 // dobbelt bagvinge
+      [B(0.05, 0.42, 0.6, -0.98, 1.16, 2.2), '#0e0f11'], [B(0.05, 0.42, 0.6, 0.98, 1.16, 2.2), '#0e0f11'],           // endeplader
+      [B(0.06, 0.4, 0.1, -0.4, 1.06, 2.08), '#0e0f11'], [B(0.06, 0.4, 0.1, 0.4, 1.06, 2.08), '#0e0f11'],
+      [B(1.9, 0.28, 0.12, 0, 0.32, 2.4), '#101012'],                                                                // diffuser
+      ...[-0.6, -0.3, 0, 0.3, 0.6].map((x) => [B(0.03, 0.26, 0.4, x, 0.3, 2.28), '#0b0b0c']),                       // diffuserfinner
+      [cyl(0.09, 0.14).translate(0, 0.62, 2.46), '#8a8e94'],                                                        // eet centralt udstoedningsroer
+      [B(0.06, 0.24, 0.9, -1.0, 0.5, 0.25), '#0b0b0c'], [B(0.06, 0.24, 0.9, 1.0, 0.5, 0.25), '#0b0b0c'],             // sideindtag
+      [B(2.02, 0.08, 2.3, 0, 0.2, 0.1), '#101012'],
+    ]);
+    const lights = mergeColored([[B(1.6, 0.04, 0.05, 0, 0.74, 2.44), '#ffffff']]);
+    return { body, detail, lights };
+  }
   // BMW M4
   const body = mergeColored([
     [wedge(1.89, 0.62, 4.8, 0.5).translate(0, 0.6, 0), '#ffffff'],

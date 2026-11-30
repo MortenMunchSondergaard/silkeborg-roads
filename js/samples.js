@@ -68,7 +68,12 @@ export class LoopEngine {
     this.ctx = ctx; this.n = n; this.ready = false; this.nodes = [];
     this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 2000; this.lp.Q.value = 0.6;
     this.out = ctx.createGain(); this.out.gain.value = 0;
-    this.lp.connect(this.out); this.out.connect(dest);
+    // hakkende tomgang: lydstyrken pulserer én gang pr. arbejdscyklus (to omdrejninger), som en V8 med skarp knastaksel
+    this.mod = ctx.createGain(); this.mod.gain.value = 1;
+    this.lfo = ctx.createOscillator(); this.lfo.type = 'triangle'; this.lfo.frequency.value = 7;
+    this.lfoG = ctx.createGain(); this.lfoG.gain.value = 0;
+    this.lfo.connect(this.lfoG); this.lfoG.connect(this.mod.gain); this.lfo.start();
+    this.lp.connect(this.mod); this.mod.connect(this.out); this.out.connect(dest);
     this.load(id).catch((e) => { this.failed = true; console.warn('motorlyd', id, e); });
   }
   async load(id) {
@@ -85,9 +90,12 @@ export class LoopEngine {
     this.ready = true;
   }
   /** rpm: motorens omdrejninger, level: lydstyrke, thr: speeder 0-1, rn: 0 ved tomgang til 1 ved roed */
-  update(rpm, level, thr, rn) {
+  update(rpm, level, thr, rn, lope = 0) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
+    // pulsen er tydeligst i tomgang og uden gas og forsvinder op ad omdrejningerne
+    this.lfo.frequency.setTargetAtTime(Math.max(4, rpm / 120), t, 0.05);
+    this.lfoG.gain.setTargetAtTime(lope * Math.max(0, 1 - rn * 2.2) * (1 - thr * 0.6), t, 0.08);
     this.out.gain.setTargetAtTime(level, t, 0.05);
     if (level <= 0 && this.silent) return;
     this.silent = level <= 0;

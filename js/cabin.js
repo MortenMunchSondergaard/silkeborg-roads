@@ -6,9 +6,13 @@ const STYLE = {
               paddles: 'big', toggles: true, topMark: true, console: true },
   m4:       { trim: '#17191c', soft: '#2a2d32', accent: '#2a6fd6', seat: '#303238', vent: 'slot', screen: 'wide', gauge: 'm4', stitch: true, sport: true,
               paddles: 'small', rear: true, mstripe: true, selector: true, cups: true, grab: true, console: true },
+  c63:      { trim: '#141517', soft: '#2b2c30', accent: '#c8102e', seat: '#26272b', vent: 'round', screen: 'wide', gauge: 'amg', stitch: true, sport: true,
+              paddles: 'small', rear: true, selector: true, cups: true, grab: true, console: true },
   gt3:      { trim: '#111111', soft: '#1f1f20', accent: '#f2c200', seat: '#1b1b1b', vent: 'round', screen: 'small', gauge: 'gt3', stitch: true, sport: true,
               paddles: 'small', cage: true, harness: '#c8141e', loops: true, topMark: true, shifter: true, console: true },
   roadster: { trim: '#18191b', soft: '#e7e3da', accent: '#c1121f', seat: '#ece8e0', vent: 'slit', screen: 'tall', gauge: 'tesla', pad: true, cups: true, console: true },
+  one:      { trim: '#0f1011', soft: '#1b1c1f', accent: '#00d2be', seat: '#141517', vent: 'slit', screen: 'small', gauge: 'one', stitch: true, sport: true,
+              paddles: 'big', harness: '#00d2be', topMark: true, toggles: true, console: true },
   panda:    { trim: '#3b3f45', soft: '#5a6068', accent: '#8f99a3', seat: '#4b5666', vent: 'round', screen: 'radio', gauge: 'panda',
               rear: true, dashLever: true, crank: true, grab: true, handbrake: true, cups: true },
 };
