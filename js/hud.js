@@ -152,7 +152,7 @@ export class Hud {
     this.speedEl.textContent = Math.round(Math.abs(player.v) * 3.6);
     this.el('blL').classList.toggle('on', player.blinkOn && player.blink < 0);
     this.el('blR').classList.toggle('on', player.blinkOn && player.blink > 0);
-    this.gearEl.textContent = !player.cfg.car ? 'EL' : player.gear === 'R' ? 'R' : player.gear === 'N' ? 'N' : player.cfg.ev ? 'D · EL' : (player.manual ? 'M' : 'D') + (player.gearNo || 1);
+    this.gearEl.textContent = !player.cfg.car && !player.cfg.motor ? 'EL' : player.gear === 'R' ? 'R' : player.gear === 'N' ? 'N' : player.cfg.ev ? 'D · EL' : (player.manual ? 'M' : 'D') + (player.gearNo || 1);
     if (info) {
       this.streetEl.textContent = info.street || '';
       this.streetEl.style.visibility = info.street ? 'visible' : 'hidden';
@@ -378,7 +378,7 @@ export class EngineSound {
   update(player, active, dt) {
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    const t = this.ctx.currentTime, on = this.on && active, ev = !!player.cfg.ev, bike = !player.cfg.car || ev;
+    const t = this.ctx.currentTime, on = this.on && active, ev = !!player.cfg.ev, bike = (!player.cfg.car && !player.cfg.motor) || ev;
     const K = player.cfg, S = K.snd || { ord: 1, scream: 0, lp: 3000, gain: 0, popRpm: 1e9, popLen: 0, popRate: 0, popF: 500, popGain: 0, turbo: 0 };
     const cyl = S.cyl || (S.ord < 1 ? 6 : 12);
     if (!this.waves[cyl]) this.waves[cyl] = [this.wave(cyl, true), this.wave(cyl, false)];
@@ -405,7 +405,7 @@ export class EngineSound {
     }
     for (const k in this.grains) {
       const g = this.grains[k];
-      if (k === S.loops) g.update(rpm * (S.pitch || 1), on ? (0.34 + thr * 0.5 + rn * 0.16) * (S.lgain || 1) * (this.crackle > 0 ? S.duck || 1 : 1) : 0, thr, rn, S.lope || 0);   // motoren daempes lidt, mens det knalder
+      if (k === S.loops) g.update(rpm * (S.pitch || 1), on ? (0.34 + thr * 0.5 + rn * 0.16) * (S.lgain || 1) * (this.crackle > 0 ? S.duck || 1 : 1) : 0, thr, rn, S.lope || 0, S.lopeV2 ? rpm / 120 : 0, S.lopeFade);   // motoren daempes lidt, mens det knalder
       else g.update(1000, 0, 0, 0);
     }
     this.eng.gain.setTargetAtTime(on && !bike && !sampled ? (S.dyn ? 0.09 + thr * 0.3 + rn * 0.1 : 0.16 + thr * 0.2 + rn * 0.12) * S.gain : 0, t, 0.06);

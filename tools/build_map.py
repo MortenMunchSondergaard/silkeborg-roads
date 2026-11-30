@@ -111,7 +111,7 @@ def hnum(s):
 
 els, _seen = [], set()
 for fn in ('osm.json', 'osm_solyst.json', 'osm_north.json', 'osm_ring.json', 'osm_east.json',
-           'osm_big_west.json', 'osm_big_north.json', 'osm_big_south.json', 'osm_big_strip.json'):
+           'osm_big_west.json', 'osm_big_north.json', 'osm_big_south.json', 'osm_big_strip.json', 'osm_them.json'):
     fp = os.path.join(ROOT, 'data', fn)
     if not os.path.exists(fp):
         continue
@@ -571,7 +571,7 @@ out = {
     'origin': [LAT0, LON0],
     'start': [round(start[0], 1), round(start[1], 1)],
     'voel': [VOEL[0], VOEL[1]],
-    'terrain': {'x0': -4400, 'z0': -8400, 'cell': 16, 'nx': 1176, 'nz': 814},
+    'terrain': {'x0': -4400, 'z0': -8400, 'cell': 16, 'nx': 1176, 'nz': 1125},
     'places': places,
     'nodes': nodes,
     'edges': edges,

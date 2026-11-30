@@ -102,6 +102,60 @@ export function vehicleGeometries(type) {
 function fatWheel() { return new THREE.CylinderGeometry(0.37, 0.37, 0.17, 14).rotateZ(Math.PI / 2); }
 export { fatWheel };
 
+/** Superbike med foerer i tuck. Forenden peger mod -z, akslerne ved z = -0.72 og +0.72. body = foereren (dragt og hjelm), detail = motorcyklen. */
+export function motoGeometries() {
+  const B = (w, h, l, x, y, z) => new THREE.BoxGeometry(w, h, l).translate(x, y, z);
+  // kasse fra punkt a til punkt b
+  const bar = (a, b, w, h) => {
+    const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A);
+    const g = new THREE.BoxGeometry(w, h, d.length());
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()));
+    return g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  };
+  const red = '#c8102e', blk = '#111214', gry = '#3a3d42', gold = '#c9a13a';
+  const detail = mergeColored([
+    [new THREE.BoxGeometry(0.34, 0.3, 0.46).rotateX(-0.35).translate(0, 0.92, -0.66), red],                  // naese
+    [new THREE.BoxGeometry(0.3, 0.03, 0.22).rotateX(-0.75).translate(0, 1.12, -0.5), '#1b242e'],             // vindskaerm
+    [B(0.08, 0.04, 0.03, -0.09, 0.9, -0.9), '#fff8d8'], [B(0.08, 0.04, 0.03, 0.09, 0.9, -0.9), '#fff8d8'],     // smalle lygter
+    [B(0.4, 0.4, 0.72, 0, 0.66, -0.24), red],                                                                   // sidekaaber
+    [B(0.06, 0.16, 0.3, -0.2, 0.62, -0.3), blk], [B(0.06, 0.16, 0.3, 0.2, 0.62, -0.3), blk],                   // luftudtag
+    [B(0.28, 0.12, 0.56, 0, 0.36, -0.14), blk],                                                                 // bugplade
+    [B(0.24, 0.28, 0.34, 0, 0.5, 0.06), gry],                                                                   // V2-motoren
+    [B(0.34, 0.2, 0.46, 0, 0.98, -0.1), red],                                                                   // tank
+    [B(0.26, 0.07, 0.36, 0, 0.94, 0.3), blk],                                                                   // saede
+    [new THREE.BoxGeometry(0.22, 0.14, 0.5).rotateX(0.22).translate(0, 1.0, 0.56), red],                       // hale
+    [B(0.16, 0.04, 0.03, 0, 1.0, 0.82), '#7a0a10'],                                                             // baglygte
+    [bar([0.12, 0.31, 0.72], [0.12, 0.5, 0.06], 0.08, 0.1), gry],                                               // enkeltsidet svingarm
+    [B(0.03, 0.03, 0.12, -0.2, 1.1, -0.6), blk], [B(0.03, 0.03, 0.12, 0.2, 1.1, -0.6), blk],                 // spejlarme (spejlene laves i player.js)
+    [new THREE.CylinderGeometry(0.06, 0.07, 0.3, 8).rotateX(Math.PI / 2 - 0.15).translate(-0.14, 0.34, 0.24), '#9aa0a6'],   // lydpotte
+  ]);
+  // det der drejer med styret: forgaffel, styr og bremseskiver (forhjulet saettes paa i player.js)
+  const front = mergeColored([
+    [bar([-0.08, 0.31, -0.72], [-0.08, 1.0, -0.55], 0.06, 0.06), gold], [bar([0.08, 0.31, -0.72], [0.08, 1.0, -0.55], 0.06, 0.06), gold],
+    [B(0.5, 0.035, 0.035, 0, 1.02, -0.46), blk],                                                                // clip-on styr
+    [B(0.04, 0.05, 0.06, 0, 1.0, -0.54), blk],                                                                  // topbro
+    [new THREE.CylinderGeometry(0.15, 0.15, 0.02, 14).rotateZ(Math.PI / 2).translate(-0.08, 0.31, -0.72), '#9aa0a6'],      // bremseskiver
+    [new THREE.CylinderGeometry(0.15, 0.15, 0.02, 14).rotateZ(Math.PI / 2).translate(0.08, 0.31, -0.72), '#9aa0a6'],
+  ]);
+  const suit = '#1c1d20', lid = '#f2f2f2';
+  const body = mergeColored([
+    [bar([0, 1.06, 0.34], [0, 1.32, -0.16], 0.36, 0.24), suit],                                                 // overkrop i tuck
+    [new THREE.SphereGeometry(0.15, 10, 8).translate(0, 1.38, -0.3), lid],                                      // hjelm
+    [new THREE.BoxGeometry(0.2, 0.07, 0.06).rotateX(-0.3).translate(0, 1.39, -0.44), '#101214'],                // visir
+    ...[-1, 1].flatMap((sx) => [
+      [bar([sx * 0.18, 1.3, -0.14], [sx * 0.23, 1.1, -0.3], 0.1, 0.1), suit],                                  // overarm
+      [bar([sx * 0.23, 1.1, -0.3], [sx * 0.24, 1.03, -0.46], 0.09, 0.09), suit],                               // underarm
+      [bar([sx * 0.14, 1.04, 0.32], [sx * 0.21, 0.86, -0.02], 0.13, 0.13), suit],                              // laar
+      [bar([sx * 0.21, 0.86, -0.02], [sx * 0.18, 0.52, 0.22], 0.11, 0.11), suit],                              // skinneben
+      [B(0.09, 0.08, 0.2, sx * 0.18, 0.5, 0.26), blk],                                                         // stoevle
+      [B(0.07, 0.04, 0.1, sx * 0.17, 1.12, 0.06), red],                                                        // stribe paa dragten
+    ]),
+  ]);
+  // handskerne sidder paa styret og drejer med det
+  const hands = mergeColored([-1, 1].map((sx) => [B(0.09, 0.07, 0.1, sx * 0.24, 1.03, -0.47), blk]));
+  return { body, detail, front, hands };
+}
+
 /** El-fatbike med rytter. Forenden peger mod -z. body = jakken (farves pr. cykel). */
 export function bikeGeometries(withRider = true, withWheels = true) {
   const parts = [

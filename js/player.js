@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LIFT } from './world.js';
-import { sportsGeometries, bikeGeometries, fatWheel, scooterGeometries, pandaGeometries } from './carmodel.js';
+import { sportsGeometries, bikeGeometries, fatWheel, scooterGeometries, pandaGeometries, motoGeometries } from './carmodel.js';
 import { buildCabin, cabinStyle } from './cabin.js';
 
 const _c = {};
@@ -76,11 +76,19 @@ const CFG = {
   scooter: { name: 'el-løbehjul G4', car: false, L: 0.95, rear: 0.47, mass: 115, power: 6200, fmax: 620, drag: 0.245, roll: 14, rollOff: 70, brake: 6.2, brakeOff: 3.5,
              grip: 6.5, gripOff: 3.5, maxSteer: 0.5, rev: 120, revMax: 1.5, offMax: 9, half: 0.5, rad: 0.5, circles: [0.95, 0.1], crad: 0.4, wheelR: 0.14,
              eye: [0, 1.72, 0.2], G: [0, 600], idle: 1000, red: 1000, wheelie: true, wz: 0.55 },
+  // superbike med V2-motor: 205 hk, 6 gear, laener helt ned i svingene, wheelie ved fuld gas i de lave gear og stoppie ved haard opbremsning
+  moto: { name: 'Ducati 1299 Panigale', car: false, motor: true, wheelie: true, wz: 0.72, L: 1.44, rear: 0.72, mass: 270, power: 150000, fmax: 3400, drag: 0.3,
+          roll: 30, rollOff: 200, brake: 11, brakeOff: 4.5, grip: 11.5, gripOff: 4.0, hs: 1.2, maxSteer: 0.55, steerRate: 1.1, rev: 300, revMax: 1.5, offMax: 14,
+          half: 1.0, rad: 0.6, circles: [1.2, 0.1], crad: 0.45, wheelR: 0.31, eye: [0, 1.48, 0.02],
+          G: [0, 95, 135, 170, 205, 240, 600], idle: 1300, red: 11500,
+          // dyb V2-dunken: V8-optagelsen spilles langsomt og pulserer med motorens arbejdscyklus, ogsaa ved hoeje omdrejninger
+          snd: { loops: 'v8f', pitch: 0.5, lope: 0.75, lopeFade: 0.45, lopeV2: true, lgain: 1.05, ord: 0.5, scream: 0.05, lp: 2400, gain: 1, popRpm: 4500, popLen: 1.0, popRate: 9,
+                 bigP: 0.35, backfire: 1.6, popF: 180, popQ: 1.6, popGain: 2.2, crack: 0.35, thump: 1.2, shift: 0.6, turbo: 0 } },
   bike: { name: 'el-fatbike', car: false, wz: 0.62, wheelie: true, L: 1.24, rear: 0.62, mass: 115, power: 1150, fmax: 340, drag: 0.55, roll: 14, rollOff: 60, brake: 6.5, brakeOff: 4.0,
           grip: 6.0, gripOff: 4.0, maxSteer: 0.55, rev: 120, revMax: 1.5, offMax: 9, half: 0.45, rad: 0.55, circles: [1.15, 0.1], crad: 0.45, wheelR: 0.37,
           eye: [0, 1.64, 0.3], G: [0, 600], idle: 1000, red: 1000 },
 };
-export const VEHICLES = ['lambo', 'm4', 'c63', 'gt3', 'roadster', 'one', 'panda', 'bike', 'scooter'];
+export const VEHICLES = ['lambo', 'm4', 'c63', 'gt3', 'roadster', 'one', 'panda', 'moto', 'bike', 'scooter'];
 
 /** Spillerens koeretoej (bil eller el-fatbike). (x, z) er bagakslen; h er retning (0 = nord, med uret). */
 export class Player {
@@ -263,20 +271,24 @@ export class Player {
 
     // ---- tohjulede: el-fatbike og el-loebehjul. pivot sidder i baghjulet, saa forhjulet kan loefte sig
     this.two = {};
-    for (const kind of ['bike', 'scooter']) {
-      const K = CFG[kind], bg = kind === 'bike' ? bikeGeometries(true, false) : scooterGeometries();
+    for (const kind of ['bike', 'scooter', 'moto']) {
+      const K = CFG[kind], moto = kind === 'moto', bg = kind === 'bike' ? bikeGeometries(true, false) : moto ? motoGeometries() : scooterGeometries();
       const grp = new THREE.Group(), pivot = new THREE.Group(), lean = new THREE.Group();
+      // stoppie: hele cyklen kan vippe om forakslen; wheelie: om bagakslen (pivot)
+      const stop = new THREE.Group(), stopIn = new THREE.Group();
+      stop.position.set(0, K.wheelR, -K.wz); stopIn.position.set(0, -K.wheelR, K.wz);
       pivot.position.set(0, K.wheelR, K.wz); lean.position.set(0, -K.wheelR, -K.wz);
-      const jacket = new THREE.Mesh(bg.body, new THREE.MeshLambertMaterial({ color: kind === 'bike' ? '#f2b705' : '#1f6fd0' }));
+      const jacket = new THREE.Mesh(bg.body, new THREE.MeshLambertMaterial(moto ? { vertexColors: true } : { color: kind === 'bike' ? '#f2b705' : '#1f6fd0' }));
       const bdet = new THREE.Mesh(bg.detail, new THREE.MeshLambertMaterial({ vertexColors: true }));
       jacket.castShadow = bdet.castShadow = true;
       const bdisp = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.075), gaugeMat);
       if (kind === 'bike') { bdisp.position.set(0, 1.17, -0.38); bdisp.rotation.x = -0.9; }
+      else if (moto) { bdisp.position.set(0, 1.2, -0.38); bdisp.rotation.x = -0.4; bdisp.scale.setScalar(1.1); }
       else { bdisp.position.set(0, 1.33, -0.44); bdisp.rotation.x = -1.0; bdisp.scale.setScalar(0.8); }
       lean.add(jacket, bdet, bdisp);
       // foersteperson: arme og handsker paa styret i stedet for den kantede jakke
-      const eyeK = K.eye, hb = kind === 'bike' ? [0.27, 1.12, -0.4] : [0.27, 1.26, -0.47];
-      const slv = new THREE.MeshLambertMaterial({ color: kind === 'bike' ? '#f2b705' : '#1f6fd0' }), glove = new THREE.MeshLambertMaterial({ color: '#1a1b1e' });
+      const eyeK = K.eye, hb = kind === 'bike' ? [0.27, 1.12, -0.4] : moto ? [0.24, 1.0, -0.47] : [0.27, 1.26, -0.47];
+      const slv = new THREE.MeshLambertMaterial({ color: kind === 'bike' ? '#f2b705' : moto ? '#1c1d20' : '#1f6fd0' }), glove = new THREE.MeshLambertMaterial({ color: '#1a1b1e' });
       const rig = new THREE.Group();
       for (const sx of [-1, 1]) {
         const sxp = sx * 0.21, sy = eyeK[1] - 0.26, sz = eyeK[2] + 0.1, exb = sx * 0.33, eyb = (sy + hb[1]) / 2 - 0.08, ezb = (sz + hb[2]) / 2 + 0.06;
@@ -287,16 +299,43 @@ export class Player {
         rig.add(up, fore, g, grip);
       }
       rig.visible = false; lean.add(rig);
+      // motorcyklens styr: drejer om styrehovedet, der haelder bagover ligesom forgaflen
+      let steerG = null, fork = null;
+      if (moto) {
+        const head = new THREE.Vector3(0, 1.0, -0.55), rake = 0.24;
+        const a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Group(), d = new THREE.Group(), e = new THREE.Group();
+        a.position.copy(head); b.rotation.x = rake; d.rotation.x = -rake; e.position.copy(head).multiplyScalar(-1);
+        a.add(b); b.add(c); c.add(d); d.add(e); lean.add(a);
+        steerG = c; fork = e;
+        const fm = new THREE.Mesh(bg.front, new THREE.MeshLambertMaterial({ vertexColors: true })); fm.castShadow = true; e.add(fm);
+        const hm = new THREE.Mesh(bg.hands, new THREE.MeshLambertMaterial({ vertexColors: true })); e.add(hm);
+        // foerstepersons-armenes egne handsker fjernes; handskerne paa styret (hm) ses baade udefra og indefra og drejer med
+        rig.children.filter((o) => o.geometry && o.geometry.parameters && o.geometry.parameters.width >= 0.09 && o.geometry.parameters.depth >= 0.045 && o.position.z < -0.3).forEach((o) => rig.remove(o));
+      }
+      // motorcyklens to spejle paa kaaben: billedet tegnes af et kamera ved hvert spejl, der kigger bagud
+      let mirrors = null;
+      if (moto) {
+        mirrors = [];
+        for (const [i, sx] of [[1, -1], [2, 1]]) {
+          const g = new THREE.Group(); g.position.set(sx * 0.25, 1.12, -0.57); g.rotation.y = sx * 0.12;
+          g.add(new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.058, 0.04), new THREE.MeshLambertMaterial({ color: '#111214' })));
+          const pg = new THREE.PlaneGeometry(0.09, 0.044), uv = pg.attributes.uv;
+          for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));          // spejlvendt
+          const surf = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: this.mirrorRT[i].texture, fog: false })); surf.position.z = 0.021; g.add(surf);
+          lean.add(g);
+          mirrors.push({ surf, rt: i, pos: [sx * 0.28, 1.15, -0.5], tgt: [sx * 2.5, 0.7, 40], fov: 22, aspect: 0.09 / 0.044 });
+        }
+      }
       const wheels = [];
       for (const sz of [-K.wz, K.wz]) {
-        const w = new THREE.Mesh(kind === 'bike' ? fatWheel() : new THREE.CylinderGeometry(K.wheelR, K.wheelR, 0.1, 12).rotateZ(Math.PI / 2), wm);
+        const w = new THREE.Mesh(kind === 'bike' ? fatWheel() : new THREE.CylinderGeometry(K.wheelR, K.wheelR, moto ? (sz > 0 ? 0.19 : 0.13) : 0.1, moto ? 16 : 12).rotateZ(Math.PI / 2), wm);
         w.position.set(0, K.wheelR, sz); w.castShadow = true;
         w.add(new THREE.Mesh(new THREE.CylinderGeometry(K.wheelR * 0.55, K.wheelR * 0.55, 0.12, 6).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#8d9299' })));
-        lean.add(w); wheels.push(w);
+        (moto && sz < 0 ? fork : lean).add(w); wheels.push(w);
       }
-      pivot.add(lean); grp.add(pivot);
+      pivot.add(lean); stopIn.add(pivot); stop.add(stopIn); grp.add(stop);
       this.group.add(grp);
-      this.two[kind] = { grp, pivot, lean, wheels, rig, jacket };
+      this.two[kind] = { grp, pivot, lean, wheels, rig, jacket, stop, steerG, mirrors };
     }
     this.group.traverse((o) => { o.renderOrder = 20; });
     for (const k in this.models) this.models[k].shield.glass.renderOrder = 30;      // ruden tegnes efter regnen udenfor
@@ -309,7 +348,7 @@ export class Player {
     this.half = this.cfg.half; this.rad = this.cfg.rad;
     for (const k in this.models) this.models[k].grp.visible = k === kind;
     for (const k in this.two) this.two[k].grp.visible = k === kind;
-    this.model = this.models[kind] || null; this.m2 = this.two[kind] || null; this.wheelie = 0; this.wheelieV = 0; this.fallT = 0;
+    this.model = this.models[kind] || null; this.m2 = this.two[kind] || null; this.wheelie = 0; this.wheelieV = 0; this.fallT = 0; this.stoppie = 0; this.stoppieV = 0; this.bikeLean = 0; this.bikeLeanV = 0;
     this.x = cxo - Math.sin(this.h) * this.cfg.rear; this.z = czo + Math.cos(this.h) * this.cfg.rear;
     if (kind === 'bike') this.v = Math.max(-1.5, Math.min(this.v, 12));
     if (kind === 'scooter') this.v = Math.max(-1.5, Math.min(this.v, 29));
@@ -346,15 +385,17 @@ export class Player {
   eye(out, look) {
     const e = this.cfg.eye, H = this.head;
     // i bilerne sidder hovedet i karrosseriet, saa det vipper med, naar bilen kraenger og dykker
-    const ref = this.model ? this.model.bodyGrp : this.group;
+    const ref = this.model ? this.model.bodyGrp : this.cfg.motor && this.m2 ? this.m2.lean : this.group;      // paa motorcyklen laener hovedet med ned i svinget
     ref.updateMatrixWorld(true);
-    const yaw = H.auto + H.fy, drop = this.cfg.car ? 3.4 : 5.2;
+    const yaw = H.auto + H.fy, drop = this.cfg.car ? 3.4 : this.cfg.motor ? 6.5 : 5.2;
     const turn = Math.min(1, Math.abs(H.fy) / 2);                    // drejer man hovedet helt, flytter det sig til siden
     const ox = e[0] + H.x + Math.sign(H.fy) * turn * 0.2, oy = e[1] + H.y, oz = e[2] + H.z - turn * 0.06;
     out.set(ox, oy, oz); ref.localToWorld(out);
     const p = -Math.atan2(drop, 20) + H.fp;
     look.set(ox + Math.sin(yaw) * Math.cos(p) * 20, oy + Math.sin(p) * 20, oz - Math.cos(yaw) * Math.cos(p) * 20); ref.localToWorld(look);
     this.camUp.set(0, 1, 0).transformDirection(ref.matrixWorld);
+    // paa motorcyklen holder foereren hovedet lidt mere vandret end cyklen: horisonten vipper kun halvt med
+    if (this.cfg.motor) { this.camUp.y += 1; this.camUp.normalize(); }
     return out;
   }
 
@@ -382,7 +423,26 @@ export class Player {
   /** Tegner ét spejl pr. billede (bakspejlet hvert andet), saa det ikke koster meget. */
   renderMirrors(renderer, scene) {
     const M = this.model;
-    if (!M || !this.fp) return;
+    if (!this.fp) return;
+    if (!M && this.m2 && this.m2.mirrors) {
+      // motorcyklen: skiftevis venstre og hoejre spejl
+      this.mirN = (this.mirN + 1) % 2;
+      const L = this.m2.lean, mm = this.m2.mirrors[this.mirN], cam = this.mirCam;
+      L.updateMatrixWorld(true);
+      cam.position.set(mm.pos[0], mm.pos[1], mm.pos[2]); L.localToWorld(cam.position);
+      _va.set(mm.tgt[0], mm.tgt[1], mm.tgt[2]); L.localToWorld(_va);
+      cam.up.set(0, 1, 0).transformDirection(L.matrixWorld); cam.lookAt(_va);
+      if (cam.fov !== mm.fov || cam.aspect !== mm.aspect) { cam.fov = mm.fov; cam.aspect = mm.aspect; cam.updateProjectionMatrix(); }
+      const rig = this.m2.rig; rig.visible = false; this.m2.jacket.visible = true;
+      for (const m of this.m2.mirrors) m.surf.visible = false;
+      const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(this.mirrorRT[mm.rt]); renderer.render(scene, cam); renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate = au;
+      for (const m of this.m2.mirrors) m.surf.visible = true;
+      rig.visible = true; this.m2.jacket.visible = false;
+      return;
+    }
+    if (!M) return;
     this.mirN = (this.mirN + 1) % 4;
     const mm = M.mirrors[[0, 1, 0, 2][this.mirN]], cam = this.mirCam;
     M.bodyGrp.updateMatrixWorld(true);
@@ -543,6 +603,18 @@ export class Player {
       dial(150, kmh, 180, 20, 'km/t', 0, { R: 84, ink: '#ffb347', needle: '#ff8a00' });
       dial(380, this.rpm / 1000, 7, 1, 'x1000 o/min', K.red / 1000, { R: 66, cy: 108, ink: '#ffb347', needle: '#ff8a00' });
       x.textAlign = 'center'; x.fillStyle = '#ffb347'; x.font = '700 18px Helvetica, Arial'; x.fillText(gearTxt, 266, 150);
+    } else if (K.motor) {
+      // superbikens TFT: omdrejningsbue over toppen, stort gear, fart og laenevinkel
+      const f = Math.min(1, this.rpm / 12000);
+      x.lineWidth = 22; x.strokeStyle = '#1b1e22'; x.beginPath(); x.moveTo(40, 60); x.lineTo(472, 60); x.stroke();
+      x.strokeStyle = this.rpm > K.red - 600 ? '#ff2a1a' : this.rpm > 8000 ? '#ffb000' : '#e9edf2'; x.beginPath(); x.moveTo(40, 60); x.lineTo(40 + 432 * f, 60); x.stroke();
+      x.fillStyle = '#d0142c'; x.fillRect(40 + 432 * (K.red / 12000), 48, 432 * (1 - K.red / 12000), 4);
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#fff'; x.font = '700 30px Helvetica, Arial'; x.fillText(String(Math.round(kmh)), 120, 126);
+      x.fillStyle = '#8f9aa6'; x.font = '600 13px Helvetica, Arial'; x.fillText('KM/T', 120, 156); x.fillText('LÆNING', 400, 156);
+      x.fillStyle = '#fff'; x.font = '700 72px Helvetica, Arial'; x.fillText(gearTxt, 256, 124);
+      x.fillStyle = '#ffb000'; x.font = '700 30px Helvetica, Arial'; x.fillText(Math.round(Math.abs(this.bikeLean || 0) * 57.3) + '°', 400, 126);
+      x.fillStyle = '#c8102e'; x.font = 'italic 700 14px Helvetica, Arial'; x.fillText('RACE', 256, 24);
     } else if (K.car) {
       if (ui === 'm4') [['#5aa0ff', 0], ['#1b2f7a', 1], ['#d01818', 2]].forEach(([c, i]) => { x.fillStyle = c; x.fillRect(244 + i * 9, 8, 7, 18); });
       const maxR = Math.ceil(K.red / 1000) + 1;
@@ -606,7 +678,7 @@ export class Player {
     const onRoad = seg && world._over < 0.9;
     const sand = !onRoad && !!world.inSand && world.inSand(this.cx, this.cz);
     this.surface = onRoad ? 'road' : sand ? 'sand' : 'grass';
-    const firm = onRoad || !K.car;                                 // el-cyklen og loebehjulet koerer lige godt paa graes og sand som paa vej
+    const firm = onRoad || (!K.car && !K.motor);                                 // el-cyklen og loebehjulet koerer lige godt paa graes og sand som paa vej
     this.seg = seg && world._over < 6 ? seg : null;
     // paa togskinnerne koerer man ekstra hurtigt: dobbelt saa meget kraft og meget mindre luftmodstand
     this.onRail = !!(seg && seg.rail && world._over < 0.6);
@@ -727,7 +799,12 @@ export class Player {
       if (K.wheelie) {
         let th = this.wheelie, om = this.wheelieV || 0, al = 0;
         const lifted = th > 0.02, gas = this.v > 2.5 && this.gear === 'D' ? inp.up : 0;
-        if (inp.wheelie || lifted) al += gas * (inp.wheelie ? 7.4 : 3.6);
+        if (inp.wheelie || (lifted && !K.motor)) al += gas * (inp.wheelie ? 7.4 : 3.6);
+        // superbiken: fuld gas i 1. og 2. gear loefter selv forhjulet, som en fjeder mod ca. 13 grader (Shift loefter mere)
+        if (K.motor && !inp.wheelie && gas > 0.8 && (this.gearNo || 1) <= 2 && (this.acc || 0) > 6) {
+          const pw = Math.min(1, ((this.acc || 0) - 6) / 6);
+          al += pw * (5.8 + 30 * (0.2 - th));
+        }
         if (lifted || al > 0) {
           // foer balancepunktet traekker tyngden forhjulet ned; efter det tipper man langsomt bagover
           al += (th < BALANCE ? -7 * Math.sin(BALANCE - th) : 3.2 * Math.sin(th - BALANCE) - (gas ? 0 : 0.9)) - 4.6 * om;
@@ -742,10 +819,33 @@ export class Player {
         }
         this.wheelie = th; this.wheelieV = om;
       }
+      // stoppie: Shift + haard opbremsning loefter baghjulet. Bremser man for haardt for laenge, flyver man over styret
+      if (K.motor) {
+        let st = this.stoppie, so = this.stoppieV;
+        const dec = inp.wheelie && this.braking && this.v > 3 && this.fallT <= 0 ? K.brake * (inp.down || (inp.hand ? 1 : 0)) : 0;      // kun med Shift + bremse
+        let sa = Math.max(0, dec - 8) * 0.75 * Math.min(1, this.v / 15) - 6 * Math.sin(st) - 4.5 * so;      // fuld brems giver ca. 20 grader
+        if (st <= 0 && sa < 0) { st = 0; so = 0; } else { so += sa * dt; st += so * dt; }
+        if (st < 0) { st = 0; so = 0; }
+        if (st > 0.85) {
+          st = 0; so = 0; this.v = 0; this.fallT = 1.6;
+          if (this.onReset) this.onReset('Du fløj over styret! Slip bremsen lidt, når baghjulet løfter sig.');
+        }
+        this.stoppie = st; this.stoppieV = so;
+        this.m2.stop.rotation.x = -st;
+      }
       if (this.fallT > 0) this.fallT -= dt;
       this.m2.rig.visible = !!this.fp; this.m2.jacket.visible = !this.fp;
       this.m2.pivot.rotation.x = (this.fallT > 0 ? 1.5 : this.wheelie) + shake;
-      this.m2.lean.rotation.z = Math.max(-0.5, Math.min(0.5, -latAcc * 0.085)) * (1 - Math.min(1, this.wheelie));
+      // motorcyklen laener rigtigt: vinklen hvor tyngde og sidekraft gaar op (op til ca. 55 grader); cyklerne lidt
+      const leanT = K.motor ? Math.max(-0.96, Math.min(0.96, -Math.atan(latAcc / 9.81))) : Math.max(-0.5, Math.min(0.5, -latAcc * 0.085));
+      if (K.motor) {
+        // blød fjeder: motorcyklen ruller roligt ned i svinget og roligt op igen, uden at slaa over
+        this.bikeLeanV = (this.bikeLeanV || 0) + ((leanT - this.bikeLean) * 18 - (this.bikeLeanV || 0) * 8.5) * dt;
+        this.bikeLean += this.bikeLeanV * dt;
+      } else this.bikeLean += (leanT - this.bikeLean) * Math.min(1, dt * 20);
+      this.m2.lean.rotation.z = this.bikeLean * (1 - Math.min(1, this.wheelie));
+      // styret drejer med: tydeligt ved lav fart, kun lidt i hoej fart (som paa en rigtig motorcykel)
+      if (this.m2.steerG) this.m2.steerG.rotation.y = -Math.max(-0.6, Math.min(0.6, this.steer * 1.3));
       for (const w of this.m2.wheels) w.rotation.x -= (this.v * dt) / K.wheelR;
     } else {
       const M = this.model;

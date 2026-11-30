@@ -7,8 +7,8 @@ DEM = os.path.join(ROOT, 'data', 'dem')
 LAT0, LON0 = 56.1685, 9.5485
 KX = 111320 * math.cos(math.radians(LAT0)); KZ = 110574
 Z = 13
-X0, Z0, CELL, NX, NZ = -4400, -8400, 16, 1176, 814
-TX = range(4311, 4319); TY = range(2540, 2547)
+X0, Z0, CELL, NX, NZ = -4400, -8400, 16, 1176, 1125
+TX = range(4311, 4319); TY = range(2540, 2548)
 
 
 def read_png(path):

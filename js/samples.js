@@ -90,12 +90,12 @@ export class LoopEngine {
     this.ready = true;
   }
   /** rpm: motorens omdrejninger, level: lydstyrke, thr: speeder 0-1, rn: 0 ved tomgang til 1 ved roed */
-  update(rpm, level, thr, rn, lope = 0) {
+  update(rpm, level, thr, rn, lope = 0, lopeHz = 0, fade = 2.2) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
-    // pulsen er tydeligst i tomgang og uden gas og forsvinder op ad omdrejningerne
-    this.lfo.frequency.setTargetAtTime(Math.max(4, rpm / 120), t, 0.05);
-    this.lfoG.gain.setTargetAtTime(lope * Math.max(0, 1 - rn * 2.2) * (1 - thr * 0.6), t, 0.08);
+    // pulsen er tydeligst i tomgang og uden gas og forsvinder op ad omdrejningerne (fade styrer hvor hurtigt)
+    this.lfo.frequency.setTargetAtTime(lopeHz || Math.max(4, rpm / 120), t, 0.05);
+    this.lfoG.gain.setTargetAtTime(lope * Math.max(0, 1 - rn * fade) * (1 - thr * 0.6), t, 0.08);
     this.out.gain.setTargetAtTime(level, t, 0.05);
     if (level <= 0 && this.silent) return;
     this.silent = level <= 0;
